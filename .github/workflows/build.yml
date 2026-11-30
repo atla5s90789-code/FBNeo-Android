@@ -1,0 +1,132 @@
+name: Build FBNeo Android (arm64)
+
+on:
+  push:
+    branches: [main, 'claude/**']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Checkout FBNeo libretro source
+        uses: actions/checkout@v4
+        with:
+          repository: libretro/FBNeo
+          path: fbneo
+          fetch-depth: 1
+
+      - name: Build core (arm64-v8a, API 24)
+        run: |
+          exec > >(tee -a "$GITHUB_WORKSPACE/all.log") 2>&1
+          set -eo pipefail
+          NDK="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"
+          echo "Using NDK: $NDK"
+          cd fbneo/src/burner/libretro/jni
+          "$NDK/ndk-build" -j"$(nproc)" NDK_PROJECT_PATH=. APP_BUILD_SCRIPT=Android.mk NDK_APPLICATION_MK="$GITHUB_WORKSPACE/config/Application.mk"
+          ls -l libs/arm64-v8a
+          cp libs/arm64-v8a/libretro.so "$GITHUB_WORKSPACE/fbneo_libretro_android.so"
+
+      - name: Download RetroArch (aarch64, latest stable)
+        run: |
+          exec > >(tee -a "$GITHUB_WORKSPACE/all.log") 2>&1
+          set -eo pipefail
+          VER=$(curl -fsSL https://buildbot.libretro.com/stable/ | grep -oE '[0-9]+\.[0-9]+\.[0-9]+/' | tr -d / | sort -V | tail -1)
+          echo "RetroArch stable version: $VER"
+          curl -fL --retry 3 -o RetroArch-arm64.apk "https://buildbot.libretro.com/stable/$VER/android/RetroArch_aarch64.apk"
+          ls -l RetroArch-arm64.apk
+          echo "RA_VER=$VER" >> "$GITHUB_ENV"
+
+      - name: Check RetroArch supports Android 7 (minSdk <= 24)
+        run: |
+          exec > >(tee -a "$GITHUB_WORKSPACE/all.log") 2>&1
+          set -eo pipefail
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          echo "BT=$BT" >> "$GITHUB_ENV"
+          "$BT/aapt2" dump badging RetroArch-arm64.apk > badging.txt
+          grep -E "^(package|sdkVersion|minSdkVersion|targetSdkVersion|native-code)" badging.txt
+          # newer aapt2 prints minSdkVersion, older prints sdkVersion
+          MIN=$(sed -nE "s/^(minSdkVersion|sdkVersion):'([0-9]+)'.*/\2/p" badging.txt | head -n 1)
+          test "$MIN" -le 24 || { echo "RetroArch $RA_VER needs Android API $MIN, too new for Android 7"; exit 1; }
+
+      - name: Generate setup bundle (core, overlay, config, cheats)
+        run: |
+          exec > >(tee -a "$GITHUB_WORKSPACE/all.log") 2>&1
+          set -eo pipefail
+          python3 -c 'import PIL' 2>/dev/null || python3 -m pip install --quiet pillow
+          # extracting this zip into internal storage fills /sdcard/RetroArch/
+          R=setup/RetroArch
+          mkdir -p "$R/downloads" "$R/overlays/fbneo" "$R/cheats"
+          cp fbneo_libretro_android.so "$R/downloads/"
+          python3 tools/make_overlay.py "$R/overlays/fbneo"
+          cp config/retroarch.cfg "$R/fbneo.cfg"
+          git clone --depth 1 --filter=blob:none --sparse https://github.com/libretro/libretro-database.git ldb
+          git -C ldb sparse-checkout set "cht/FBNeo - Arcade Games"
+          cp -r "ldb/cht/FBNeo - Arcade Games" "$R/cheats/"
+          (cd setup && zip -qr ../FBNeo-Setup.zip RetroArch)
+          ls -l FBNeo-Setup.zip
+
+      - name: Automated tests
+        run: |
+          exec > >(tee -a "$GITHUB_WORKSPACE/all.log") 2>&1
+          set -eo pipefail
+          echo "== core is an ARM64 shared library =="
+          file fbneo_libretro_android.so | tee file.txt
+          grep -q 'ARM aarch64' file.txt
+          echo "== core exports the libretro API =="
+          nm -D --defined-only fbneo_libretro_android.so > symbols.txt
+          for sym in retro_api_version retro_init retro_load_game retro_run; do
+            grep -qE " $sym\$" symbols.txt || { echo "missing $sym"; exit 1; }
+          done
+          echo "== APK is the untouched, validly signed arm64 build =="
+          grep -q "arm64-v8a" badging.txt
+          "$BT/apksigner" verify --min-sdk-version 24 --verbose RetroArch-arm64.apk
+          echo "== setup bundle contents =="
+          unzip -Z1 FBNeo-Setup.zip > zip.txt
+          for f in downloads/fbneo_libretro_android.so overlays/fbneo/fbneo-landscape.cfg overlays/fbneo/landscape.png fbneo.cfg; do
+            grep -qxF "RetroArch/$f" zip.txt || { echo "missing $f"; exit 1; }
+          done
+          grep -q '^RetroArch/cheats/.*\.cht$' zip.txt
+          grep -q '^overlay0_descs = [1-9]' setup/RetroArch/overlays/fbneo/fbneo-landscape.cfg
+          echo "ALL TESTS PASSED"
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: fbneo-android
+          path: |
+            RetroArch-arm64.apk
+            FBNeo-Setup.zip
+            fbneo_libretro_android.so
+
+      - name: Publish release
+        if: github.ref == 'refs/heads/main'
+        run: |
+          gh release create "build-${{ github.run_number }}" RetroArch-arm64.apk FBNeo-Setup.zip fbneo_libretro_android.so --title "Build ${{ github.run_number }} (RetroArch $RA_VER + FBNeo, arm64, Android 7+)" --notes "Passed automated tests. See README for install steps."
+
+      - name: Report status
+        if: always() && github.ref == 'refs/heads/main'
+        run: |
+          N=$(gh issue list --state open --search 'Build status in:title' --json number --jq '.[0].number')
+          if [ -z "$N" ]; then N=$(gh issue create --title 'Build status' --body 'Status log for automatic builds.' | grep -oE '[0-9]+$'); fi
+          {
+            echo "Run #${{ github.run_number }}: **${{ job.status }}** - ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+            if [ "${{ job.status }}" != "success" ]; then
+              echo
+              echo '```'
+              tail -n 80 all.log 2>/dev/null || echo 'no log'
+              echo '```'
+            else
+              echo "Release: ${{ github.server_url }}/${{ github.repository }}/releases/tag/build-${{ github.run_number }}"
+            fi
+          } > status.md
+          gh issue comment "$N" --body-file status.md
