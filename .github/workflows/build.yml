@@ -2,7 +2,7 @@ name: Build FBNeo Android (arm64)
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'claude/**']
   workflow_dispatch:
 
 permissions:
@@ -109,11 +109,12 @@ jobs:
             fbneo_libretro_android.so
 
       - name: Publish release
+        if: github.ref == 'refs/heads/main'
         run: |
           gh release create "build-${{ github.run_number }}" RetroArch-arm64.apk FBNeo-Setup.zip fbneo_libretro_android.so --title "Build ${{ github.run_number }} (RetroArch $RA_VER + FBNeo, arm64, Android 7+)" --notes "Passed automated tests. See README for install steps."
 
       - name: Report status
-        if: always()
+        if: always() && github.ref == 'refs/heads/main'
         run: |
           N=$(gh issue list --state open --search 'Build status in:title' --json number --jq '.[0].number')
           if [ -z "$N" ]; then N=$(gh issue create --title 'Build status' --body 'Status log for automatic builds.' | grep -oE '[0-9]+$'); fi
