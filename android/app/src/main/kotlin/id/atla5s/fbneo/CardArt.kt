@@ -30,7 +30,8 @@ class CardArt(private val game: Game, private val cover: Bitmap?, private val ra
         paint.textAlign = Paint.Align.CENTER
         paint.typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
         paint.textSize = box.height() * 0.30f
-        val initials = game.title.split(' ').filter { it.firstOrNull()?.isLetterOrDigit() == true }
+        // text in brackets is the ROM revision, not part of the name
+        val initials = game.title.substringBefore('(').split(' ').filter { it.firstOrNull()?.isLetterOrDigit() == true }
             .take(3).joinToString("") { it.take(1).uppercase() }
         canvas.drawText(initials, box.centerX(), box.centerY() - (paint.ascent() + paint.descent()) / 2, paint)
     }

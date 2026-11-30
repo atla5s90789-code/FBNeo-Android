@@ -78,34 +78,32 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
     private fun buildMenu(): ScrollView {
         val list = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(24), dp(20), dp(24), dp(20))
+            setPadding(dp(20), dp(14), dp(20), dp(14))
         }
         fun add(text: String, action: () -> Unit) = list.addView(pill(text, onClick = action),
             LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
-        list.addView(label("Menu", 22f, bold = true).apply { setPadding(0, 0, 0, dp(14)) })
-        add("Lanjutkan") { closeMenu() }
-        for (slot in 1..3) {
+        fun pair(first: String, firstAction: () -> Unit, second: String, secondAction: () -> Unit) =
             list.addView(LinearLayout(this).apply {
-                addView(pill("Simpan $slot") { save(slot) }, LinearLayout.LayoutParams(0, -2, 1f))
-                addView(pill("Muat $slot") { restore(slot) },
+                addView(pill(first, onClick = firstAction), LinearLayout.LayoutParams(0, -2, 1f))
+                addView(pill(second, onClick = secondAction),
                     LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(8) })
             }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
-        }
-        add("Frameskip +") {
+        list.addView(label("Menu", 20f, bold = true).apply { setPadding(0, 0, 0, dp(10)) })
+        add("Lanjutkan") { closeMenu() }
+        for (slot in 1..3) pair("Simpan $slot", { save(slot) }, "Muat $slot", { restore(slot) })
+        pair("Frameskip", {
             store.frameskip = (store.frameskip + 1) % 4
             val value = store.frameskip.toString()
             emulation?.post { Native.setOption("fbneo-fixed-frameskip", value) }
             toast("Frameskip: $value")
-        }
-        add("Ukuran layar") {
+        }, "Layar", {
             store.stretch = !store.stretch
             fitScreen()
-        }
-        add("Reset game") {
+        })
+        pair("Reset", {
             emulation?.post { Native.reset() }
             closeMenu()
-        }
-        add("Keluar") { finish() }
+        }, "Keluar", { finish() })
         return ScrollView(this).apply {
             setBackgroundColor(Color.argb(235, 14, 17, 30))
             addView(list)
