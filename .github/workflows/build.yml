@@ -3,6 +3,8 @@ name: Build FBNeo Android (arm64)
 on:
   push:
     branches: [main, 'claude/**']
+    # app changes have their own workflow (app.yml)
+    paths-ignore: ['android/**', 'tools/make_titles.py', 'tools/emulator_test.sh', '.github/workflows/app.yml', 'README.md']
   workflow_dispatch:
 
 permissions:

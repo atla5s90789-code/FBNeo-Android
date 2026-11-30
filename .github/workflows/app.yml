@@ -1,0 +1,112 @@
+name: Fbneo app
+
+on:
+  push:
+    branches: [main, 'claude/**']
+    paths: ['android/**', 'tools/make_titles.py', 'tools/emulator_test.sh', 'config/Application.mk', '.github/workflows/app.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: libretro/FBNeo
+          path: fbneo
+          fetch-depth: 1
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Frontend tests (PC, fake core)
+        run: android/hosttest/run.sh
+
+      - name: Game titles
+        run: python3 tools/make_titles.py fbneo/gamelist.txt android/app/src/main/assets/titles.tsv
+
+      - name: Build FBNeo core (arm64-v8a)
+        run: |
+          NDK="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"
+          cd fbneo/src/burner/libretro/jni
+          "$NDK/ndk-build" -j"$(nproc)" NDK_PROJECT_PATH=. APP_BUILD_SCRIPT=Android.mk NDK_APPLICATION_MK="$GITHUB_WORKSPACE/config/Application.mk"
+          mkdir -p "$GITHUB_WORKSPACE/android/app/src/main/jniLibs/arm64-v8a"
+          cp libs/arm64-v8a/libretro.so "$GITHUB_WORKSPACE/android/app/src/main/jniLibs/arm64-v8a/libfbneo_libretro_android.so"
+
+      # Keeps the same signature between builds so updates install over the old app.
+      # GitHub drops caches unused for 7 days; then the old app must be uninstalled once.
+      - name: Restore signing key
+        uses: actions/cache@v4
+        with:
+          path: signing/fbneo.jks
+          key: fbneo-app-signing-v1
+
+      - name: Create signing key if missing
+        run: |
+          mkdir -p signing
+          [ -f signing/fbneo.jks ] || keytool -genkeypair -keystore signing/fbneo.jks -storepass android -keypass android -alias fbneo -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Fbneo"
+
+      - name: Build APKs
+        run: FBNEO_KEYSTORE="$GITHUB_WORKSPACE/signing/fbneo.jks" gradle -p android --no-daemon :app:assembleRelease :app:assembleDebug
+
+      - name: Check the release APK
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk Fbneo.apk
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/apksigner" verify --min-sdk-version 24 Fbneo.apk
+          unzip -Z1 Fbneo.apk > files.txt
+          for f in lib/arm64-v8a/libfbneo_libretro_android.so lib/arm64-v8a/libfbneohost.so assets/titles.tsv; do
+            grep -qxF "$f" files.txt || { echo "missing $f"; exit 1; }
+          done
+          if grep -qE 'testcore|^lib/x86' files.txt; then echo "test files leaked into release"; exit 1; fi
+          ls -l Fbneo.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Fbneo-apk
+          path: Fbneo.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Publish release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "app-${{ github.run_number }}" Fbneo.apk --title "Fbneo app 0.1.${{ github.run_number }}" --notes "Fbneo app for Android 7+ (arm64). FBNeo is free for non-commercial use only."
+
+  emulator:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: debug-apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 24
+          arch: x86_64
+          profile: pixel_2
+          script: sh tools/emulator_test.sh app-debug.apk shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: shots

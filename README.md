@@ -20,3 +20,14 @@ The FBNeo (FinalBurn Neo) libretro core, built by GitHub Actions for RetroArch o
 6. **Load Content** and pick your game zip. ROMs are not included, and their set version must match the current FBNeo.
 
 Cheats are in `RetroArch/cheats/FBNeo - Arcade Games` (**Quick Menu > Cheats > Load Cheat File**).
+
+## Fbneo app (own frontend, in development)
+
+`android/` is a standalone Android app named **Fbneo** that runs the FBNeo core without RetroArch. Android 7.0+, 64-bit.
+
+- Put ROMs in `/sdcard/Fbneo/roms` (or choose another folder in the app). BIOS files such as `neogeo.zip` go next to the ROMs.
+- Optional covers: `/sdcard/Fbneo/covers/<romname>.png`
+- Save states: `/sdcard/Fbneo/states`
+
+Built by the **Fbneo app** workflow. Frontend tests run on a PC with `android/hosttest/run.sh`.
+FBNeo is free for non-commercial use only; do not sell this app or add ads. ROMs are not included.

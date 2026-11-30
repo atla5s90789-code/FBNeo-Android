@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- original icon: an arcade joystick -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#141828" android:pathData="M24,6h60a18,18 0,0 1,18 18v60a18,18 0,0 1,-18 18h-60a18,18 0,0 1,-18 -18v-60a18,18 0,0 1,18 -18z"/>
+    <path android:fillColor="#FF7A59" android:pathData="M54,20a16,16 0,1 1,0 32a16,16 0,1 1,0 -32z"/>
+    <path android:fillColor="#E8EAF2" android:pathData="M50,50h8v24h-8z"/>
+    <path android:fillColor="#E8EAF2" android:pathData="M28,72h52a6,6 0,0 1,6 6v4a6,6 0,0 1,-6 6h-52a6,6 0,0 1,-6 -6v-4a6,6 0,0 1,6 -6z"/>
+</vector>
