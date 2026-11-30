@@ -108,9 +108,10 @@ jobs:
       - name: Print small screenshots into the log
         if: always()
         run: |
+          python3 -c 'import PIL' 2>/dev/null || python3 -m pip install --quiet pillow
           for f in shots/*.png; do
             [ -s "$f" ] || continue
-            convert "$f" -resize 960x960 -quality 70 small.jpg
+            python3 -c 'import sys; from PIL import Image; im = Image.open(sys.argv[1]).convert("RGB"); im.thumbnail((960, 960)); im.save("small.jpg", quality=70)' "$f"
             echo "SHOT-BEGIN $(basename "$f" .png)"
             base64 -w 200 small.jpg
             echo "SHOT-END"
