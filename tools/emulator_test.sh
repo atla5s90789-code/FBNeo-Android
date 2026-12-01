@@ -62,6 +62,14 @@ sleep 45
 echo "-- from the build machine:"
 curl -sS -m 20 -o /dev/null -w 'HTTP %{http_code}, TLS verify %{ssl_verify_result}\n' "https://thumbnails.libretro.com/FBNeo%20-%20Arcade%20Games/Named_Titles/Metal%20Slug%20-%20Super%20Vehicle-001.png" || true
 curl -sv -m 20 -o /dev/null https://thumbnails.libretro.com/ 2>&1 | grep -E 'issuer:|subject:' || true
+echo "-- chain:"
+echo | openssl s_client -connect thumbnails.libretro.com:443 -servername thumbnails.libretro.com -showcerts 2>/dev/null | grep -E '^ *[0-9] s:|^ +i:' || true
+B=https://thumbnails.libretro.com
+for p in "FBNeo%20-%20Arcade%20Games/" "FBNeo%20-%20Arcade%20Games/Named_Boxarts/1942%20%28Revision%20B%29.png" "FBNeo%20-%20Arcade%20Games/Named_Snaps/Metal%20Slug%20-%20Super%20Vehicle-001.png" "FBNeo%20-%20Arcade%20Games/Named_Boxarts/Metal%20Slug%20-%20Super%20Vehicle-001.png"; do
+  curl -s -m 20 -o /dev/null -w "%{http_code} %{content_type} %{size_download} $p\n" "$B/$p" || true
+done
+curl -s -m 20 "$B/" | grep -oE 'href="[^"]*(FBNeo|FinalBurn)[^"]*"' || true
+curl -s -m 30 "$B/FBNeo%20-%20Arcade%20Games/Named_Boxarts/" | grep -oE 'href="[^"]*(Metal(%20| )Slug|1942)[^"]*"' | head -8 || true
 echo "-- from the app:"
 adb logcat -d -s FbneoCover | tail -20
 shot 02b-download
