@@ -1,11 +1,13 @@
 package id.atla5s.fbneo
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog
 import android.graphics.Color
 import android.os.Bundle
 import android.os.Process
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.View
@@ -51,7 +53,11 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
             addView(editBar, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
             addView(menu, FrameLayout.LayoutParams(dp(320), -1, Gravity.END))
             addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob ->
-                if (r - l != or - ol || b - t != ob - ot) post { fitScreen() }
+                if (r - l != or - ol || b - t != ob - ot) post {
+                    fitScreen()
+                    editBar.translationX = 0f
+                    editBar.translationY = 0f
+                }
             }
         }
         setContentView(root)
@@ -139,7 +145,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
             background = rounded(Color.argb(225, 14, 17, 30), dp(16).toFloat())
             visibility = View.GONE
         }
-        bar.addView(label("Geser tombol. Ketuk untuk memilih.\nTanpa pilihan, ukuran semua ikut berubah.", 12f)
+        bar.addView(label("Geser tombol. Ketuk untuk memilih.\nTanpa pilihan, ukuran semua ikut berubah.\nPanel ini juga bisa digeser.", 12f)
             .apply { gravity = Gravity.CENTER })
         val row = LinearLayout(this).apply { setPadding(0, dp(8), 0, 0) }
         fun add(text: String, action: () -> Unit) = row.addView(pill(text, onClick = action).apply {
@@ -150,7 +156,30 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         add("Awal") { controls.resetLayout() }
         add("Selesai") { editControls(false) }
         bar.addView(row)
+        makeDraggable(bar)  // so it never hides the spot where a button should go
         return bar
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun makeDraggable(view: View) {
+        var startX = 0f
+        var startY = 0f
+        view.setOnTouchListener { v, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    startX = event.rawX - v.translationX
+                    startY = event.rawY - v.translationY
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    // the panel starts centred: keep all of it on screen
+                    val maxX = maxOf(0f, (root.width - v.width) / 2f)
+                    val maxY = maxOf(0f, (root.height - v.height) / 2f)
+                    v.translationX = (event.rawX - startX).coerceIn(-maxX, maxX)
+                    v.translationY = (event.rawY - startY).coerceIn(-maxY, maxY)
+                }
+            }
+            true
+        }
     }
 
     private fun editControls(on: Boolean) {

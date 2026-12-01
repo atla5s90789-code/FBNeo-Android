@@ -85,6 +85,10 @@ sleep 7
 adb shell input swipe 1402 648 960 420 600
 sleep 2
 shot 06-editor
+# drag the editor panel (by its text, in the middle of the screen) out of the way
+adb shell input swipe 960 480 960 800 500
+sleep 1
+shot 06b-editor-panel-moved
 adb shell input keyevent BACK
 sleep 2
 prefs_read | tee prefs.txt
