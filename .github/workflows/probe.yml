@@ -1,0 +1,15 @@
+name: Temporary server probe
+on:
+  push:
+    branches: ['claude/**']
+    paths: ['.github/workflows/probe.yml']
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: |
+          B=https://thumbnails.libretro.com
+          echo "== root"; curl -s -m 30 -D - "$B/" -o root.html | head -12; grep -oiE 'href="[^"]*"' root.html | grep -iE 'neo|arcade|burn|mame' | head -20; grep -oic 'href=' root.html; head -c 600 root.html; echo
+          for p in "MAME/" "FBNeo%20-%20Arcade%20Games/" "FBNeo - Arcade Games"; do curl -s -m 30 -o /dev/null -w "%{http_code} $p\n" "$B/$(echo "$p" | sed 's/ /%20/g')" || true; done
+          echo "== raw github"; curl -s -m 30 -o /dev/null -w "%{http_code} %{content_type} %{size_download}\n" "https://raw.githubusercontent.com/libretro-thumbnails/FBNeo_-_Arcade_Games/master/Named_Titles/Metal%20Slug%20-%20Super%20Vehicle-001.png"
