@@ -4,6 +4,7 @@ import android.content.ContentResolver
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.util.Log
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
@@ -14,6 +15,7 @@ import java.net.URL
 object Covers {
     enum class Result { SAVED, NOT_FOUND, NO_CONNECTION }
 
+    private const val TAG = "FbneoCover"
     private const val LIMIT = 8 * 1024 * 1024
 
     private fun readLimited(input: java.io.InputStream): ByteArray? {
@@ -69,6 +71,7 @@ object Covers {
                 connection.readTimeout = 15_000
                 try {
                     val code = connection.responseCode
+                    Log.i(TAG, "$code $address")
                     if (code == HttpURLConnection.HTTP_NOT_FOUND) continue
                     if (code != HttpURLConnection.HTTP_OK) return Result.NO_CONNECTION
                     val data = connection.inputStream.use(::readLimited) ?: continue
@@ -77,6 +80,7 @@ object Covers {
                     connection.disconnect()
                 }
             } catch (e: IOException) {
+                Log.w(TAG, "$address: $e")
                 return Result.NO_CONNECTION
             }
         }

@@ -59,6 +59,12 @@ echo "== real cover download from the thumbnail server"
 stop
 home --ez autocover true
 sleep 45
+echo "-- from the build machine:"
+curl -sS -m 20 -o /dev/null -w 'HTTP %{http_code}, TLS verify %{ssl_verify_result}\n' "https://thumbnails.libretro.com/FBNeo%20-%20Arcade%20Games/Named_Titles/Metal%20Slug%20-%20Super%20Vehicle-001.png" || true
+curl -sv -m 20 -o /dev/null https://thumbnails.libretro.com/ 2>&1 | grep -E 'issuer:|subject:' || true
+echo "-- from the app:"
+adb logcat -d -s FbneoCover | tail -20
+shot 02b-download
 adb shell ls /sdcard/Fbneo/covers | tr -d '\r' | tee covers.txt
 grep -q '\.png$' covers.txt || fail "no cover was downloaded"
 stop
