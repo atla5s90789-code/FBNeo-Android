@@ -11,7 +11,27 @@ object Native {
                       keys: Array<String>, values: Array<String>): String?
     external fun unload()
     external fun reset()
-    external fun runFrame(audio: ShortArray): Int
+    external fun runFrame(audio: ShortArray, draw: Boolean): Int
+    external fun frameSize(): IntArray
+    external fun framePixels(): ShortArray
+    external fun coreLog(): String
+
+    external fun setRewind(megabytes: Int, interval: Int, maxPoints: Int)
+    external fun markNow()
+    external fun timelineSize(): Int
+    /** width, height, frames before the newest point */
+    external fun timelineInfo(index: Int): IntArray?
+    external fun timelinePixels(index: Int): ShortArray?
+    external fun rewindTo(index: Int): Boolean
+
+    external fun memorySize(): Int
+    external fun searchStart(type: Int, bcd: Boolean, known: Boolean, value: Long): Int
+    external fun searchFilter(compare: Int, value: Long): Int
+    external fun searchCount(): Int
+    external fun searchResults(limit: Int): LongArray
+    external fun searchClear()
+    external fun poke(address: Int, type: Int, bcd: Boolean, value: Long): Boolean
+    external fun setFreezes(values: LongArray)
     external fun redraw()
     external fun fps(): Double
     external fun sampleRate(): Double

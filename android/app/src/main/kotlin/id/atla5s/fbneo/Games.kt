@@ -27,6 +27,13 @@ object Games {
         emptyMap()
     }
 
+    /** Favourites first, then by title; [query] matches the title or the file name. */
+    fun arrange(games: List<Game>, favorites: Set<String>, query: String): List<Game> {
+        val wanted = query.trim().lowercase()
+        return games.filter { wanted.isEmpty() || wanted in it.title.lowercase() || wanted in it.id }
+            .sortedWith(compareBy<Game> { it.id !in favorites }.thenBy { it.title.lowercase() })
+    }
+
     fun scan(context: Context, folder: File): List<Game> {
         val names = titles(context)
         return folder.listFiles().orEmpty()

@@ -2,11 +2,14 @@
 
 #include <dlfcn.h>
 
+#include <algorithm>
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
+#include <deque>
 
 #include "libretro.h"
+#include "rewind.h"
 
 #ifdef __ANDROID__
 #include <android/log.h>
@@ -31,6 +34,8 @@ struct Core {
     SYM(retro_set_controller_port_device);
     SYM(retro_reset);
     SYM(retro_run);
+    SYM(retro_get_memory_data);
+    SYM(retro_get_memory_size);
     SYM(retro_serialize_size);
     SYM(retro_serialize);
     SYM(retro_unserialize);
@@ -51,10 +56,40 @@ retro_system_av_info avInfo{};
 Frame current;
 std::vector<int16_t> samples;
 std::atomic<uint16_t> input{0};
+std::deque<std::string> logLines;
+std::vector<memsearch::Region> mapped;  // from the core's memory map
+std::vector<memsearch::Freeze> freezes;
+memsearch::Search finder;
+RewindBuffer history;
+int rewindInterval = 0;  // frames between snapshots, 0 = off
+int sinceSnapshot = 0;
+uint64_t frameNumber = 0;
+struct Point {
+    Frame picture;
+    uint64_t frame;
+};
+std::deque<Point> points;  // one for each state in `history`, oldest first
+std::vector<uint8_t> snapshot;
+
+void remember(const char* line) {
+    std::string text(line);
+    while (!text.empty() && (text.back() == '\n' || text.back() == '\r')) text.pop_back();
+    if (text.empty()) return;
+    logLines.push_back(text);
+    if (logLines.size() > 60) logLines.pop_front();
+}
 
 void logPrint(retro_log_level level, const char* fmt, ...) {
     va_list args;
     va_start(args, fmt);
+    if (level >= RETRO_LOG_INFO) {
+        va_list copy;
+        va_copy(copy, args);
+        char line[512];
+        vsnprintf(line, sizeof(line), fmt, copy);
+        va_end(copy);
+        remember(line);
+    }
 #ifdef __ANDROID__
     __android_log_vprint(level >= RETRO_LOG_ERROR ? ANDROID_LOG_ERROR : ANDROID_LOG_INFO,
                          "FbneoCore", fmt, args);
@@ -130,6 +165,22 @@ bool environment(unsigned cmd, void* data) {
             return true;
         case RETRO_ENVIRONMENT_SET_MESSAGE:
             message = static_cast<const retro_message*>(data)->msg;
+            remember(message.c_str());
+            return true;
+        case RETRO_ENVIRONMENT_SET_MEMORY_MAPS: {
+            const auto* map = static_cast<const retro_memory_map*>(data);
+            mapped.clear();
+            for (unsigned i = 0; i < map->num_descriptors; ++i) {
+                const retro_memory_descriptor& d = map->descriptors[i];
+                if ((d.flags & RETRO_MEMDESC_SYSTEM_RAM) && d.ptr && d.len)
+                    mapped.push_back({static_cast<uint8_t*>(d.ptr) + d.offset, d.len});
+            }
+            return true;
+        }
+        case RETRO_ENVIRONMENT_GET_AUDIO_VIDEO_ENABLE:
+            // Video and audio on. If unanswered, FBNeo assumes netplay while saving states
+            // and switches hiscores off.
+            *static_cast<int*>(data) = 1 | 2;
             return true;
         case RETRO_ENVIRONMENT_GET_INPUT_BITMASKS:
             return true;
@@ -220,6 +271,8 @@ bool openCore(const std::string& path, std::string& error) {
     LOAD(retro_set_controller_port_device)
     LOAD(retro_reset)
     LOAD(retro_run)
+    LOAD(retro_get_memory_data)
+    LOAD(retro_get_memory_size)
     LOAD(retro_serialize_size)
     LOAD(retro_serialize)
     LOAD(retro_unserialize)
@@ -256,6 +309,14 @@ bool load(const std::string& corePath, const std::string& romPath,
     current = {};
     samples.clear();
     message.clear();
+    logLines.clear();
+    mapped.clear();
+    freezes.clear();
+    finder.clear();
+    history.setBudget(0);
+    points.clear();
+    rewindInterval = 0;
+    frameNumber = 0;
     input = 0;
 
     if (!openCore(corePath, error)) {
@@ -287,6 +348,13 @@ bool load(const std::string& corePath, const std::string& romPath,
 void unload() {
     if (!gameLoaded) return;
     gameLoaded = false;
+    freezes.clear();
+    finder.clear();
+    mapped.clear();  // these pointers die with the game
+    history.clear();
+    points.clear();
+    snapshot.clear();
+    snapshot.shrink_to_fit();
     core.retro_unload_game();  // FBNeo writes NVRAM and high scores here
     core.retro_deinit();
     closeCore();
@@ -294,11 +362,108 @@ void unload() {
 
 bool loaded() { return gameLoaded; }
 
+std::vector<memsearch::Region> memory();
+
+namespace {
+void applyFreezes() {
+    if (freezes.empty()) return;
+    const auto ram = memory();
+    for (const auto& f : freezes) memsearch::write(ram, f.address, f.format, f.value);
+}
+
+void takeSnapshot() {
+    if (snapshot.empty()) snapshot.resize(core.retro_serialize_size());  // costly, so only once
+    if (snapshot.empty()) return;
+    if (!core.retro_serialize(snapshot.data(), snapshot.size())) {
+        snapshot.assign(core.retro_serialize_size(), 0);  // the size changed: try again later
+        return;
+    }
+    history.push(snapshot);
+
+    // the picture of this moment, at most 400 pixels wide or high to save memory
+    Point point;
+    point.frame = frameNumber;
+    const int longest = std::max(current.width, current.height);
+    const int step = longest > 400 ? (longest + 399) / 400 : 1;
+    point.picture.width = current.width / step;
+    point.picture.height = current.height / step;
+    point.picture.pixels.reserve(static_cast<size_t>(point.picture.width) * point.picture.height);
+    for (int y = 0; y < point.picture.height; ++y)
+        for (int x = 0; x < point.picture.width; ++x)
+            point.picture.pixels.push_back(current.pixels[y * step * current.width + x * step]);
+    points.push_back(std::move(point));
+    while (points.size() > history.states()) points.pop_front();  // follow what was dropped
+}
+}  // namespace
+
 void runFrame() {
     if (!gameLoaded) return;
     samples.clear();
+    applyFreezes();
     core.retro_run();
+    ++frameNumber;
+    if (rewindInterval && ++sinceSnapshot >= rewindInterval) {
+        sinceSnapshot = 0;
+        takeSnapshot();
+    }
 }
+
+void setRewind(size_t budget, int interval, size_t maxPoints) {
+    history.setBudget(budget, maxPoints);
+    while (points.size() > history.states()) points.pop_front();
+    rewindInterval = budget && interval > 0 ? interval : 0;
+    sinceSnapshot = 0;
+}
+
+void markNow() {
+    if (!gameLoaded || !rewindInterval || (!points.empty() && points.back().frame == frameNumber))
+        return;
+    sinceSnapshot = 0;
+    takeSnapshot();
+}
+
+size_t timelineSize() { return points.size(); }
+
+const Frame* timelinePicture(size_t index) {
+    return index < points.size() ? &points[index].picture : nullptr;
+}
+
+int framesBeforeEnd(size_t index) {
+    return index < points.size() ? static_cast<int>(points.back().frame - points[index].frame) : 0;
+}
+
+bool rewindTo(size_t index) {
+    if (!gameLoaded || index >= points.size()) return false;
+    std::vector<uint8_t> state;
+    while (points.size() > index + 1) {
+        if (!history.pop(state)) return false;
+        points.pop_back();
+    }
+    if (!history.newest(state) || !core.retro_unserialize(state.data(), state.size())) return false;
+    current = points.back().picture;  // shown until the game draws again
+    freshFrame = true;
+    frameNumber = points.back().frame;
+    sinceSnapshot = 0;
+    samples.clear();
+    return true;
+}
+
+std::string log() {
+    std::string all;
+    for (const auto& line : logLines) all += line + "\n";
+    return all;
+}
+
+std::vector<memsearch::Region> memory() {
+    if (!gameLoaded) return {};
+    auto* data = static_cast<uint8_t*>(core.retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM));
+    const size_t size = core.retro_get_memory_size(RETRO_MEMORY_SYSTEM_RAM);
+    if (data && size) return {{data, size}};
+    return mapped;
+}
+
+memsearch::Search& search() { return finder; }
+void setFreezes(const std::vector<memsearch::Freeze>& values) { freezes = values; }
 
 void reset() {
     if (gameLoaded) core.retro_reset();

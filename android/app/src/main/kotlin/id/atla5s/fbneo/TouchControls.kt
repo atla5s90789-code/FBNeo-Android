@@ -7,7 +7,6 @@ import android.graphics.Color
 import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.Typeface
-import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import kotlin.math.atan2
@@ -16,8 +15,19 @@ import kotlin.math.hypot
 /** On-screen D-pad, six action buttons, coin, start and menu. Multi-touch, movable, resizable. */
 class TouchControls(
     context: Context, private val store: Store,
-    private val onInput: (Int) -> Unit, private val onMenu: () -> Unit,
+    private val onInput: (Int) -> Unit, private val onMenu: () -> Unit, private val onRewind: () -> Unit,
 ) : View(context) {
+    private val vibration = Vibration(context)
+    private var rewindDown = false
+
+    /** Hidden while a physical controller is used; the next touch brings the buttons back. */
+    var hiddenForGamepad = false
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
+
     private var layout: ControlLayout? = null
     private var mask = 0
     private var menuDown = false
@@ -137,6 +147,7 @@ class TouchControls(
             ControlLayout.COIN -> "COIN"
             ControlLayout.START -> "START"
             ControlLayout.MENU -> "≡"
+            ControlLayout.REWIND -> "⏪"
             else -> control.id.substring(1)
         }
         paint.style = Paint.Style.FILL
@@ -184,13 +195,19 @@ class TouchControls(
 
     override fun onDraw(canvas: Canvas) {
         val current = layout ?: return
+        if (hiddenForGamepad && !editing) return
         val skin = store.padSkin
         if (editing) canvas.drawColor(Color.argb(110, 0, 0, 0))
         for (control in current.controls) {
+            if (control.id == ControlLayout.REWIND && !store.rewind && !editing) continue
             if (control.id == ControlLayout.PAD) {
                 dpad(canvas, control, skin)
             } else {
-                val pressed = if (control.id == ControlLayout.MENU) menuDown else mask and (1 shl bitOf(control.id)) != 0
+                val pressed = when (control.id) {
+                    ControlLayout.MENU -> menuDown
+                    ControlLayout.REWIND -> rewindDown
+                    else -> mask and (1 shl bitOf(control.id)) != 0
+                }
                 body(canvas, control, pressed, skin)
                 caption(canvas, control)
             }
@@ -243,8 +260,13 @@ class TouchControls(
             edit(event, current)
             return true
         }
+        if (hiddenForGamepad) {
+            hiddenForGamepad = false
+            return true
+        }
         var next = 0
         var onMenuButton = false
+        var onRewindButton = false
         val action = event.actionMasked
         if (action != MotionEvent.ACTION_UP && action != MotionEvent.ACTION_CANCEL) {
             for (i in 0 until event.pointerCount) {
@@ -255,27 +277,35 @@ class TouchControls(
                     if (control.id == ControlLayout.PAD) next = next or direction(control, x, y)
                     // touch area is a little larger than the drawing
                     else if (control.contains(x, y, 1.18f)) {
-                        if (control.id == ControlLayout.MENU) onMenuButton = true
-                        else next = next or (1 shl bitOf(control.id))
+                        when (control.id) {
+                            ControlLayout.MENU -> onMenuButton = true
+                            ControlLayout.REWIND -> if (store.rewind) onRewindButton = true
+                            else -> next = next or (1 shl bitOf(control.id))
+                        }
                     }
                 }
             }
         }
-        if (store.vibrate && next and mask.inv() != 0) performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+        val newPress = next and mask.inv() != 0 || (onMenuButton && !menuDown) || (onRewindButton && !rewindDown)
+        if (newPress) vibration.tap(store.vibrateStrength)
         val openMenu = menuDown && action == MotionEvent.ACTION_UP
         menuDown = onMenuButton
+        val openRewind = rewindDown && action == MotionEvent.ACTION_UP
+        rewindDown = onRewindButton
         if (next != mask) {
             mask = next
             onInput(mask)
         }
         invalidate()
         if (openMenu) onMenu()
+        if (openRewind) onRewind()
         return true
     }
 
     fun release() {
         mask = 0
         menuDown = false
+        rewindDown = false
         onInput(0)
         invalidate()
     }

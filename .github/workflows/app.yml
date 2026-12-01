@@ -31,7 +31,7 @@ jobs:
       - name: Frontend tests (PC, fake core)
         run: android/hosttest/run.sh
 
-      - name: Unit tests (button layout, cover addresses)
+      - name: Unit tests (button layout, covers, cheats, controller)
         run: gradle -p android --no-daemon :app:testDebugUnitTest
 
       - name: Game titles
@@ -86,7 +86,7 @@ jobs:
         if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "app-${{ github.run_number }}" Fbneo.apk --title "Fbneo app 0.1.${{ github.run_number }}" --notes "Fbneo app for Android 7+ (arm64). FBNeo is free for non-commercial use only."
+        run: gh release create "app-${{ github.run_number }}" Fbneo.apk --title "Fbneo app 0.3.${{ github.run_number }}" --notes "Fbneo app for Android 7+ (arm64). FBNeo is free for non-commercial use only."
 
   emulator:
     needs: build

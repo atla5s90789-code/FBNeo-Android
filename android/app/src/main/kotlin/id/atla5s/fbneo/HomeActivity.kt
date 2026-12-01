@@ -25,6 +25,8 @@ import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -40,7 +42,11 @@ import kotlin.concurrent.thread
 /** Console style home screen: game cards, a cabinet screen with a live demo, and details. */
 class HomeActivity : Activity(), SurfaceHolder.Callback, PreviewPlayer.Listener {
     private lateinit var store: Store
-    private var games: List<Game> = emptyList()
+    private var games: List<Game> = emptyList()  // what the row shows
+    private var allGames: List<Game> = emptyList()
+    private var query = ""
+    private lateinit var searchButton: TextView
+    private lateinit var favoriteButton: TextView
     private var selected = 0
     private var emptyMessage = ""
 
@@ -141,7 +147,7 @@ class HomeActivity : Activity(), SurfaceHolder.Callback, PreviewPlayer.Listener 
     private fun rebuild() {
         stopPreview()
         setContentView(buildLayout())
-        if (games.isNotEmpty() || emptyMessage.isNotEmpty()) show(games, emptyMessage)
+        if (allGames.isNotEmpty() || emptyMessage.isNotEmpty()) show(allGames, emptyMessage)
     }
 
     private fun buildLayout(): View {
@@ -172,6 +178,8 @@ class HomeActivity : Activity(), SurfaceHolder.Callback, PreviewPlayer.Listener 
             setPadding(side, dp(14), side, dp(4))
             addView(label("Fbneo", 22f, skin.text, bold = true))
             addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
+            searchButton = pill("Cari") { searchDialog() }.apply { compact(this) }
+            addView(searchButton, spaced())
             addView(pill("Folder ROM") { pickFolder(store.romDir) }.apply { compact(this) }, spaced())
             addView(pill("Pengaturan") { showSettings() }.apply { compact(this) }, spaced())
             if (!portrait) addView(TextClock(context).apply {
@@ -201,6 +209,8 @@ class HomeActivity : Activity(), SurfaceHolder.Callback, PreviewPlayer.Listener 
         val buttons = LinearLayout(this).apply {
             addView(pill("▶  Main", primary = true) { games.getOrNull(selected)?.let(::start) })
             addView(pill("Cover") { coverMenu() }, spaced())
+            favoriteButton = pill("☆") { toggleFavorite() }
+            addView(favoriteButton, spaced())
         }
         val info = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -274,7 +284,7 @@ class HomeActivity : Activity(), SurfaceHolder.Callback, PreviewPlayer.Listener 
         view.setPadding(dp(14), dp(8), dp(14), dp(8))
     }
 
-    private fun spaced() = LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(10) }
+    private fun spaced() = LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(8) }
 
     private inner class Scanlines : View(this@HomeActivity) {
         private val paint = Paint().apply { color = Color.argb(60, 0, 0, 0) }
@@ -309,9 +319,13 @@ class HomeActivity : Activity(), SurfaceHolder.Callback, PreviewPlayer.Listener 
         }
     }
 
-    private fun show(found: List<Game>, whenEmpty: String) {
-        games = found
+    private fun show(everything: List<Game>, whenEmpty: String) {
+        allGames = everything
         emptyMessage = whenEmpty
+        if (everything.isEmpty()) query = ""
+        val found = Games.arrange(everything, store.favorites, query)
+        games = found
+        searchButton.text = if (query.isEmpty()) "Cari" else "✕ $query".take(12)
         lower.visibility = if (found.isEmpty()) View.GONE else View.VISIBLE
         empty.visibility = if (found.isEmpty()) View.VISIBLE else View.GONE
         emptyText.text = whenEmpty
@@ -341,6 +355,7 @@ class HomeActivity : Activity(), SurfaceHolder.Callback, PreviewPlayer.Listener 
         val game = games[selected]
         val skin = Skins.get()
         title.text = game.title
+        favoriteButton.text = if (game.id in store.favorites) "★" else "☆"
         detail.text = "${game.file.name}   •   ${selected + 1} dari ${games.size}"
 
         stopPreview()
@@ -361,6 +376,39 @@ class HomeActivity : Activity(), SurfaceHolder.Callback, PreviewPlayer.Listener 
             }
             start()
         }
+    }
+
+    private fun searchDialog() {
+        if (query.isNotEmpty()) {  // a second tap removes the filter
+            query = ""
+            show(allGames, emptyMessage)
+            return
+        }
+        val field = EditText(this).apply {
+            hint = "Judul atau nama file"
+            isSingleLine = true
+            imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI
+        }
+        dialog().setTitle("Cari game").setView(field)
+            .setPositiveButton("Cari") { _, _ ->
+                val wanted = field.text.toString().trim()
+                if (Games.arrange(allGames, emptySet(), wanted).isEmpty()) toast("Tidak ada game yang cocok")
+                else {
+                    query = wanted
+                    show(allGames, emptyMessage)
+                }
+            }
+            .setNegativeButton("Batal", null)
+            .show()
+    }
+
+    private fun toggleFavorite() {
+        val game = games.getOrNull(selected) ?: return
+        val added = game.id !in store.favorites
+        store.favorites = if (added) store.favorites + game.id else store.favorites - game.id
+        store.lastGame = game.file.path  // stay on this game after the list is sorted again
+        show(allGames, emptyMessage)
+        toast(if (added) "Masuk favorit" else "Dihapus dari favorit")
     }
 
     private fun start(game: Game) {
@@ -433,7 +481,7 @@ class HomeActivity : Activity(), SurfaceHolder.Callback, PreviewPlayer.Listener 
                 when (index) {
                     0 -> pickPicture(PICK_COVER)
                     1 -> download(listOf(game))
-                    2 -> download(games.filter { g ->
+                    2 -> download(allGames.filter { g ->
                         listOf("png", "jpg").none { File(store.covers, "${g.id}.$it").isFile }
                     })
                     3 -> {
@@ -569,7 +617,9 @@ class HomeActivity : Activity(), SurfaceHolder.Callback, PreviewPlayer.Listener 
             "Mode hemat HP (audio lebih ringan): " + onOff(store.lightMode),
             "Ukuran layar game: " + if (store.stretch) "penuh" else "rasio asli",
             "Kejelasan tombol sentuh: ${store.buttonOpacity}%",
-            "Getar saat ditekan: " + onOff(store.vibrate),
+            "Getar tombol: ${Vibration.names[store.vibrateStrength]}",
+            "Rewind: " + onOff(store.rewind),
+            "Tawarkan lanjut otomatis: " + onOff(store.autoResume),
         )
         dialog()
             .setTitle("Pengaturan")
@@ -591,7 +641,12 @@ class HomeActivity : Activity(), SurfaceHolder.Callback, PreviewPlayer.Listener 
                     7 -> store.lightMode = !store.lightMode
                     8 -> store.stretch = !store.stretch
                     9 -> store.buttonOpacity = if (store.buttonOpacity >= 100) 20 else store.buttonOpacity + 20
-                    10 -> store.vibrate = !store.vibrate
+                    10 -> {
+                        store.vibrateStrength = (store.vibrateStrength + 1) % Vibration.names.size
+                        Vibration(this).tap(store.vibrateStrength)
+                    }
+                    11 -> store.rewind = !store.rewind
+                    12 -> store.autoResume = !store.autoResume
                 }
                 applyLook()
                 showSettings()

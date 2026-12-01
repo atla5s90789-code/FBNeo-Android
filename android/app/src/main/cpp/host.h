@@ -6,6 +6,8 @@
 #include <string>
 #include <vector>
 
+#include "memsearch.h"
+
 namespace host {
 
 struct Frame {
@@ -34,6 +36,23 @@ std::string lastMessage();           // last on-screen message sent by the core
 
 void setInput(uint16_t mask);        // bit n = RETRO_DEVICE_ID_JOYPAD_n
 void setOption(const std::string& key, const std::string& value);
+
+// Recent log lines and messages from the core, to explain why a game does not open.
+std::string log();
+
+// The emulated main RAM (empty if the core does not expose it for this system).
+std::vector<memsearch::Region> memory();
+memsearch::Search& search();
+void setFreezes(const std::vector<memsearch::Freeze>& values);  // rewritten every frame
+
+// Rewind timeline: every `interval` frames a point with a picture is stored, at most
+// `maxPoints` of them and `budget` bytes of state data. budget 0 turns it off.
+void setRewind(size_t budget, int interval, size_t maxPoints);
+void markNow();                            // adds a point for this very moment
+size_t timelineSize();                     // point 0 is the oldest
+const Frame* timelinePicture(size_t index);
+int framesBeforeEnd(size_t index);         // how long before the newest point
+bool rewindTo(size_t index);               // continues from there; later points are dropped
 
 bool saveState(const std::string& path);
 bool loadState(const std::string& path);

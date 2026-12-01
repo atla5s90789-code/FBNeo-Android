@@ -18,6 +18,9 @@ retro_input_state_t state;
 uint16_t pixels[W * H];
 struct { int x, y; uint32_t ticks; } game;
 bool vertical = false;
+// [0] lives (button 1 takes one), [2] frame counter, [4] BCD counter, [8] 68000 style 32 bit
+uint8_t ram[256];
+bool held = false;
 }  // namespace
 
 API unsigned retro_api_version() { return RETRO_API_VERSION; }
@@ -34,10 +37,21 @@ API void retro_set_input_state(retro_input_state_t cb) { state = cb; }
 API void retro_init() {}
 API void retro_deinit() {}
 API void retro_set_controller_port_device(unsigned, unsigned) {}
-API void retro_reset() { game = {100, 100, 0}; }
+API void retro_reset() {
+    game = {100, 100, 0};
+    memset(ram, 0, sizeof(ram));
+    ram[0] = 3;
+    ram[8] = 0x01; ram[9] = 0x00; ram[10] = 0x86; ram[11] = 0xA0 ;  // words 0x0001, 0xA086
+}
+API void* retro_get_memory_data(unsigned id) { return id == RETRO_MEMORY_SYSTEM_RAM ? ram : nullptr; }
+API size_t retro_get_memory_size(unsigned id) { return id == RETRO_MEMORY_SYSTEM_RAM ? sizeof(ram) : 0; }
 
 API bool retro_load_game(const retro_game_info* info) {
-    if (!info || !info->path || strstr(info->path, "broken")) return false;
+    if (!info || !info->path || strstr(info->path, "broken")) {
+        retro_message why{"testcore: file 'broken' tidak bisa dimuat", 60};
+        env(RETRO_ENVIRONMENT_SET_MESSAGE, &why);
+        return false;
+    }
     vertical = strstr(info->path, "vertical") != nullptr;
     retro_pixel_format format = RETRO_PIXEL_FORMAT_RGB565;
     env(RETRO_ENVIRONMENT_SET_PIXEL_FORMAT, &format);
@@ -63,6 +77,12 @@ API void retro_run() {
     if (mask & (1 << RETRO_DEVICE_ID_JOYPAD_UP)) game.y -= step;
     if (mask & (1 << RETRO_DEVICE_ID_JOYPAD_DOWN)) game.y += step;
     ++game.ticks;
+    const bool pressed = mask & (1 << RETRO_DEVICE_ID_JOYPAD_Y);
+    if (pressed && !held && ram[0]) --ram[0];
+    held = pressed;
+    ram[2] = game.ticks & 0xFF;
+    ram[3] = (game.ticks >> 8) & 0xFF;
+    ram[4] = static_cast<uint8_t>(((game.ticks % 100) / 10) << 4 | (game.ticks % 10));
     static const uint16_t bars[8] = {0xFFFF, 0xFFE0, 0x07FF, 0x07E0, 0xF81F, 0xF800, 0x001F, 0x2104};
     for (int y = 0; y < H; ++y)
         for (int x = 0; x < W; ++x) pixels[y * W + x] = bars[x * 8 / W] >> 1 & 0x7BEF;
@@ -83,7 +103,10 @@ API void retro_run() {
 
 API size_t retro_serialize_size() { return sizeof(game); }
 API bool retro_serialize(void* data, size_t size) {
-    if (size < sizeof(game)) return false;
+    // like FBNeo: an unanswered query would look like netplay
+    int enabled = -1;
+    env(RETRO_ENVIRONMENT_GET_AUDIO_VIDEO_ENABLE, &enabled);
+    if (size < sizeof(game) || (enabled & 4)) return false;
     memcpy(data, &game, sizeof(game));
     return true;
 }

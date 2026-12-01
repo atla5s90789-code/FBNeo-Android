@@ -39,6 +39,7 @@ class ControlLayout(private val width: Float, private val height: Float) {
             list += capsule(COIN, width / 2 - 21 * unit, height - 13 * unit, 10f)
             list += capsule(MENU, width / 2, height - 13 * unit, 6.5f)
             list += capsule(START, width / 2 + 21 * unit, height - 13 * unit, 10f)
+            list += capsule(REWIND, width / 2 + 40.5f * unit, height - 13 * unit, 6.5f)
         } else {
             list += circle(PAD, 30 * unit, height - 31 * unit, 23f)
             for (i in 0 until 6) {
@@ -48,6 +49,7 @@ class ControlLayout(private val width: Float, private val height: Float) {
             list += capsule(COIN, width / 2 - 21 * unit, 8 * unit, 10f)
             list += capsule(MENU, width / 2, 8 * unit, 6.5f)
             list += capsule(START, width / 2 + 21 * unit, 8 * unit, 10f)
+            list += capsule(REWIND, width / 2 + 42 * unit, 8 * unit, 7f)
         }
         return list
     }
@@ -81,6 +83,7 @@ class ControlLayout(private val width: Float, private val height: Float) {
         const val COIN = "coin"
         const val START = "start"
         const val MENU = "menu"
+        const val REWIND = "rewind"
         const val MIN_SCALE = 0.5f
         const val MAX_SCALE = 2f
     }

@@ -3,7 +3,7 @@ project(fbneo_app CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-add_library(fbneohost SHARED host.cpp jni.cpp)
+add_library(fbneohost SHARED host.cpp memsearch.cpp rewind.cpp jni.cpp)
 target_compile_options(fbneohost PRIVATE -O3 -Wall -Wextra -Wno-unused-parameter)
 target_link_libraries(fbneohost android log ${CMAKE_DL_LIBS})
 

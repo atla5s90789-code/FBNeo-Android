@@ -1,6 +1,5 @@
 package id.atla5s.fbneo
 
-import android.media.AudioTrack
 import android.os.Process
 import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.math.roundToInt
@@ -8,11 +7,18 @@ import kotlin.math.roundToInt
 /** Runs the core. Writing audio blocks until there is room, which sets the game speed. */
 class EmuThread(
     private val corePath: String, private val romPath: String, private val systemDir: String,
-    private val saveDir: String, private val options: Map<String, String>,
+    private val saveDir: String, private val options: Map<String, String>, private val rewind: Boolean,
     private val onStarted: () -> Unit, private val onAspect: (Float) -> Unit,
-    private val onError: (String) -> Unit,
+    private val onError: (String, String) -> Unit,
 ) : Thread("fbneo-emulation") {
     @Volatile var paused = false
+    /** 1 is normal speed; 2 or 3 fast forward. */
+    @Volatile var speed = 1
+    /** Frames emulated so far. */
+    @Volatile var frames = 0L
+        private set
+    @Volatile var framesPerSecond = 60.0
+        private set
     @Volatile private var quit = false
     @Volatile private var redraw = false
     private val tasks = ConcurrentLinkedQueue<() -> Unit>()
@@ -21,17 +27,24 @@ class EmuThread(
     fun requestRedraw() { redraw = true }
     fun shutdown() { quit = true }
 
+    private fun runTasks() {
+        while (true) (tasks.poll() ?: break).invoke()
+    }
+
     override fun run() {
         Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_DISPLAY)
         val error = Native.load(corePath, romPath, systemDir, saveDir,
             options.keys.toTypedArray(), options.values.toTypedArray())
         if (error != null) {
-            onError(error)
+            onError(error, Native.coreLog())
             return
         }
-        onStarted()
         val rate = Native.sampleRate().roundToInt().coerceIn(8000, 192000)
         val fps = Native.fps().takeIf { it > 1 } ?: 60.0
+        framesPerSecond = fps
+        // a point every half second, up to about a minute
+        if (rewind) Native.setRewind(REWIND_MEGABYTES, (fps / 2).roundToInt(), REWIND_POINTS)
+        onStarted()
         val track = AudioOut.create(rate)
         val audio = ShortArray(rate / 5)  // far more than one frame of stereo
         var aspect = 0f
@@ -39,7 +52,7 @@ class EmuThread(
         var playing = false
         try {
             while (!quit) {
-                while (true) (tasks.poll() ?: break).invoke()
+                runTasks()
                 if (redraw) {
                     redraw = false
                     Native.redraw()
@@ -51,7 +64,11 @@ class EmuThread(
                     continue
                 }
                 if (!playing) { track?.play(); playing = true }
-                val count = Native.runFrame(audio)
+                // fast forward: several frames, but only the last one is drawn and heard
+                val steps = speed
+                var count = 0
+                for (step in 1..steps) count = Native.runFrame(audio, step == steps)
+                frames += steps
                 val current = Native.aspectRatio()
                 if (current != aspect) {
                     aspect = current
@@ -67,8 +84,14 @@ class EmuThread(
                 }
             }
         } finally {
+            runTasks()  // an automatic save may have been queued just before leaving
             track?.release()
             Native.unload()
         }
+    }
+
+    private companion object {
+        const val REWIND_MEGABYTES = 48
+        const val REWIND_POINTS = 120
     }
 }

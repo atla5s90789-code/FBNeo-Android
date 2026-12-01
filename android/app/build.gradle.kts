@@ -13,7 +13,7 @@ android {
         // 28 keeps plain file access to ROM folders, which the core needs (it opens paths).
         targetSdk = 28
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
-        versionName = "0.2.$versionCode"
+        versionName = "0.3.$versionCode"
     }
 
     signingConfigs {

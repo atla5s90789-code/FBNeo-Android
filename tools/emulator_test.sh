@@ -12,6 +12,39 @@ alive() { adb shell ps | tr -d '\r' | grep -q " $1\$" || fail "process $1 is not
 stop() { adb shell am force-stop $PKG; sleep 1; }
 home() { adb shell am start -W -n $PKG/.HomeActivity -e core testcore "$@"; }
 game() { rom=$1; shift; adb shell am start -W -n $PKG/.GameActivity -e rom "/sdcard/Fbneo/roms/$rom.zip" -e core testcore "$@"; }
+# tap the first thing on screen whose text or description starts with the argument
+find_ui() {
+  for try in 1 2 3 4; do
+    adb shell rm -f /sdcard/ui.xml
+    adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 || true
+    if adb exec-out cat /sdcard/ui.xml > ui.xml 2>/dev/null && python3 - "$1" <<'PY'
+import re, sys
+import xml.etree.ElementTree as ET
+wanted = sys.argv[1]
+nodes = list(ET.parse("ui.xml").iter("node"))
+for exact in (True, False):
+    for n in nodes:
+        if wanted == "@edit":
+            values = ["@edit"] if n.get("class") == "android.widget.EditText" else []
+        else:
+            values = [n.get("text", ""), n.get("content-desc", "")]
+        for value in values:
+            # dialog buttons may be reported in capitals
+            a, b = value.casefold(), wanted.casefold()
+            if a == b if exact else a.startswith(b):
+                x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))
+                open("point.txt", "w").write("%d %d" % ((x1 + x2) // 2, (y1 + y2) // 2))
+                sys.exit(0)
+sys.exit(1)
+PY
+    then return 0; fi
+    sleep 2
+  done
+  return 1
+}
+tap() { find_ui "$1" || { shot "missing"; fail "not on screen: $1"; }; adb shell input tap $(cat point.txt); sleep 1.5; }
+see() { find_ui "$1" || { shot "missing"; fail "not on screen: $1"; }; }
+has() { adb shell "[ -s '$1' ] && echo yes" | grep -q yes || fail "missing file $1"; }
 prefs_read() { adb shell run-as $PKG cat shared_prefs/fbneo.xml | tr -d '\r'; }
 # usage: prefs ORIENTATION UI_SKIN PAD_SKIN
 prefs() {
@@ -99,6 +132,138 @@ m = re.search(r"padLandscape\">[^<]*?b1:([0-9.]+),([0-9.]+),", text)
 print(m and m.groups())
 sys.exit(0 if m and abs(float(m[1]) - 0.5) < 0.06 and abs(float(m[2]) - 0.39) < 0.06 else 1)
 PY
+
+echo "== save slots with pictures"
+stop
+adb shell rm -rf /sdcard/Fbneo/states /sdcard/Fbneo/cheats
+game mslug
+sleep 12
+adb shell input keyevent BACK
+sleep 1.5
+tap "Simpan"
+tap "Slot 1"
+sleep 2
+has /sdcard/Fbneo/states/mslug.slot1.state
+has /sdcard/Fbneo/states/mslug.slot1.state.png
+tap "Muat"
+see "Slot 1"
+shot 14-save-slots
+tap "Slot 1"
+sleep 2
+alive $PKG:game
+
+echo "== visual rewind"
+sleep 8
+adb shell input keyevent BACK
+sleep 1.5
+tap "⏪ Rewind"
+sleep 2
+see "Main dari sini"
+shot 15-rewind-now
+for i in 1 2 3 4 5 6 7 8; do tap "◀"; done
+see "Main dari sini"
+grep -q "detik yang lalu" ui.xml || fail "rewind did not move back"
+shot 16-rewind-earlier
+tap "Main dari sini"
+sleep 3
+shot 17-after-rewind
+alive $PKG:game
+
+echo "== memory search and cheat"
+adb shell input keyevent BACK
+sleep 1.5
+tap "Cari memori"
+see "RAM game"
+tap "@edit"
+adb shell input text 3
+sleep 1
+tap "Cari baru"
+sleep 2
+shot 18-memory-search
+tap "0x000000"
+see "Kunci nilai"
+shot 19-memory-edit
+tap "Kunci nilai"
+sleep 2
+adb shell cat /sdcard/Fbneo/cheats/mslug.txt | tr -d '\r' | tee cheats.txt
+grep -q '^0|0|0|3|1|' cheats.txt || fail "cheat was not saved"
+tap "Tutup"
+sleep 2
+alive $PKG:game
+
+echo "== controller: L2 opens rewind, a button hides the touch controls"
+adb shell input gamepad keyevent 96
+sleep 1
+shot 20-gamepad-hides-buttons
+adb shell input gamepad keyevent 104
+sleep 2
+see "Main dari sini"
+adb shell input keyevent BACK
+sleep 1
+
+echo "== automatic save and resume"
+sleep 12
+adb shell input keyevent HOME
+sleep 4
+has /sdcard/Fbneo/states/mslug.auto.state
+has /sdcard/Fbneo/states/mslug.auto.state.png
+stop
+game mslug
+sleep 6
+see "Lanjutkan permainan terakhir?"
+shot 21-resume
+tap "Lanjutkan"
+sleep 2
+alive $PKG:game
+
+echo "== favourites, search, settings"
+stop
+prefs 1 0 0
+home
+sleep 5
+tap "☆"
+sleep 1
+see "★"
+prefs_read | grep -q 'name="favorites"' || fail "favourite not saved"
+tap "Cari"
+tap "@edit"
+adb shell input text sf2
+sleep 1
+tap "Cari"
+sleep 3
+see "✕ sf2"
+see "sf2.zip   •   1 dari 1"
+shot 22-search
+tap "✕ sf2"
+down() { adb shell input swipe 960 800 960 250 300; sleep 1; adb shell input swipe 960 800 960 250 300; sleep 1.5; }
+tap "Pengaturan"
+down
+see "Getar tombol: sedang"
+shot 23-settings
+tap "Getar tombol"
+down
+see "Getar tombol: kuat"
+tap "Getar tombol"
+down
+see "Getar tombol: mati"
+
+echo "== portrait: rewind and memory panel"
+stop
+prefs 2 0 0
+game kof98
+sleep 12
+shot 24-portrait-game
+adb shell input gamepad keyevent 104
+sleep 2
+see "Main dari sini"
+shot 25-portrait-rewind
+tap "Batal"
+adb shell input keyevent BACK
+sleep 1.5
+shot 26-portrait-menu
+tap "Cari memori"
+see "RAM game"
+shot 27-portrait-memory
 
 echo "== portrait, other skins"
 stop

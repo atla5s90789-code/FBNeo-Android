@@ -36,9 +36,22 @@ class Store(private val context: Context) {
         get() = prefs.getInt("opacity", 60)
         set(value) = prefs.edit().putInt("opacity", value).apply()
 
-    var vibrate: Boolean
-        get() = prefs.getBoolean("vibrate", true)
-        set(value) = prefs.edit().putBoolean("vibrate", value).apply()
+    /** 0 off, 1 light, 2 medium, 3 strong. */
+    var vibrateStrength: Int
+        get() = prefs.getInt("vibrateStrength", if (prefs.getBoolean("vibrate", true)) 2 else 0).coerceIn(0, 3)
+        set(value) = prefs.edit().putInt("vibrateStrength", value).apply()
+
+    var rewind: Boolean
+        get() = prefs.getBoolean("rewind", true)
+        set(value) = prefs.edit().putBoolean("rewind", value).apply()
+
+    var autoResume: Boolean
+        get() = prefs.getBoolean("autoResume", true)
+        set(value) = prefs.edit().putBoolean("autoResume", value).apply()
+
+    var favorites: Set<String>
+        get() = prefs.getStringSet("favorites", emptySet()).orEmpty().toSet()
+        set(value) = prefs.edit().putStringSet("favorites", value).apply()
 
     var uiSkin: Int
         get() = prefs.getInt("uiSkin", 0)
@@ -92,6 +105,8 @@ class Store(private val context: Context) {
 
     fun createFolders() {
         listOf(File(base, "roms"), system, saves, states, covers).forEach { it.mkdirs() }
+        // keeps save pictures out of the phone's gallery
+        try { File(states, ".nomedia").createNewFile() } catch (e: java.io.IOException) { }
     }
 
     fun coreOptions(): Map<String, String> {
@@ -104,4 +119,6 @@ class Store(private val context: Context) {
     }
 
     fun stateFile(rom: File, slot: Int) = File(states, "${rom.nameWithoutExtension}.slot$slot.state")
+    fun autoStateFile(rom: File) = File(states, "${rom.nameWithoutExtension}.auto.state")
+    fun cheatFile(rom: File) = File(File(base, "cheats"), "${rom.nameWithoutExtension}.txt")
 }

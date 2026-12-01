@@ -32,6 +32,15 @@ Cheats are in `RetroArch/cheats/FBNeo - Arcade Games` (**Quick Menu > Cheats > L
 - App skins, button skins and your own background picture in **Pengaturan**
 - **Cover** button: pick a picture, or download from the libretro thumbnail collection
 - Live preview: the selected game runs its own demo on the home screen
+- Save states: 5 slots plus an automatic one, each shown with its picture and time
+- Visual rewind: **⏪** pauses and shows pictures of earlier moments (every half second, up to about a minute); look through them, then **Main dari sini** or **Batal**. History uses at most 48 MB, so games with large states keep a shorter history
+- Memory search (**Menu > Cari memori**): 1, 2 and 4 bytes (plain, 68000 word order, or BCD); found values can be changed or locked. Locks are listed under **Cheat**, saved per game and start switched off. Not every system exposes its RAM
+- Fast forward 2x or 3x
+- Auto-resume: leaving a game saves it, and the next start offers to continue
+- Controllers: L2 opens rewind, hold R2 to fast forward, MODE or the left stick button opens the menu
+- Game search and favourites
+- Button vibration: off, light, medium or strong
+- If a game fails to load, the core's messages are shown and can be copied
 
 Built by the **Fbneo app** workflow. Frontend tests run on a PC with `android/hosttest/run.sh`.
 FBNeo is free for non-commercial use only; do not sell this app or add ads. ROMs are not included.

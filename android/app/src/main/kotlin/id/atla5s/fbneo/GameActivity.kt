@@ -3,18 +3,26 @@ package id.atla5s.fbneo
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.res.Configuration
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.os.Bundle
 import android.os.Process
 import android.view.Gravity
+import android.view.InputDevice
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.TextView
 import android.widget.Toast
 import java.io.File
 
@@ -26,10 +34,25 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
     private lateinit var controls: TouchControls
     private lateinit var menu: ScrollView
     private lateinit var editBar: LinearLayout
+    private lateinit var timeline: Timeline
+    private lateinit var memory: MemoryPanel
+    private lateinit var speedButton: TextView
+    private lateinit var vibrateButton: TextView
     private var emulation: EmuThread? = null
     private var aspect = 4f / 3f
     private var started = false
     private var inForeground = false
+    private var dialogs = 0
+    private var loadingTimeline = false
+    /** True once it is safe to overwrite the automatic save. */
+    private var autoSaveAllowed = false
+
+    private var touchMask = 0
+    private var keyMask = 0
+    private var axisMask = 0
+    private var fastHeld = false
+    private var chosenSpeed = 1
+    private var triggers = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -43,15 +66,20 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
 
         screen = SurfaceView(this)
         screen.holder.addCallback(this)
-        controls = TouchControls(this, store, Native::setInput, ::openMenu)
+        controls = TouchControls(this, store, { touchMask = it; sendInput() }, ::openMenu, ::openTimeline)
+        timeline = Timeline(this, ::finishTimeline)
+        memory = MemoryPanel(this, store.cheatFile(rom), { emulation }, ::overlayClosed, ::showDialog)
         menu = buildMenu()
         editBar = buildEditBar()
         root = FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
             addView(screen, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
             addView(controls, FrameLayout.LayoutParams(-1, -1))
+            addView(timeline.preview, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
+            addView(timeline.panel, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
             addView(editBar, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
             addView(menu, FrameLayout.LayoutParams(dp(320), -1, Gravity.END))
+            addView(memory.view, FrameLayout.LayoutParams(-1, -1, Gravity.END))
             addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob ->
                 if (r - l != or - ol || b - t != ob - ot) post {
                     fitScreen()
@@ -66,18 +94,49 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         val name = (if (BuildConfig.DEBUG) intent.getStringExtra("core") else null) ?: "fbneo_libretro_android"
         emulation = EmuThread(
             File(applicationInfo.nativeLibraryDir, "lib$name.so").path, rom.path,
-            store.system.path, store.saves.path, store.coreOptions(),
-            onStarted = {
-                runOnUiThread {
-                    started = true
-                    // emulator test hook (debug builds only)
-                    if (BuildConfig.DEBUG && intent.getBooleanExtra("edit", false)) editControls(true)
-                }
-            },
+            store.system.path, store.saves.path, store.coreOptions(), store.rewind,
+            onStarted = { runOnUiThread { gameStarted() } },
             onAspect = { value -> runOnUiThread { aspect = value; fitScreen() } },
-            onError = { message -> runOnUiThread { fail(message) } },
+            onError = { message, log -> runOnUiThread { fail(message, log) } },
         ).also { it.start() }
     }
+
+    private fun gameStarted() {
+        started = true
+        val auto = store.autoStateFile(rom)
+        if (store.autoResume && auto.isFile && !isFinishing) askResume(auto) else autoSaveAllowed = true
+        // emulator test hook (debug builds only)
+        if (BuildConfig.DEBUG) when (intent.getStringExtra("show")) {
+            "edit" -> editControls(true)
+            "menu" -> openMenu()
+            "memory" -> memory.open()
+        }
+        updatePause()
+    }
+
+    /** The game runs only when nothing is covering it. */
+    private fun updatePause() {
+        emulation?.paused = !inForeground || dialogs > 0 || loadingTimeline || timeline.isOpen ||
+            memory.isOpen || menu.visibility == View.VISIBLE || controls.editing
+    }
+
+    private fun showDialog(dialog: AlertDialog) {
+        if (isFinishing) return
+        dialogs++
+        dialog.setOnDismissListener {
+            dialogs--
+            overlayClosed()
+        }
+        updatePause()
+        dialog.show()
+    }
+
+    private fun overlayClosed() {
+        updatePause()
+        hideSystemBars()
+    }
+
+    private fun dialog() = AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
 
     /** Largest rectangle with the game's aspect ratio, or the whole screen. */
     private fun fitScreen() {
@@ -92,50 +151,209 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         if (!store.stretch) {
             if (width > room * aspect) w = (room * aspect).toInt() else h = (width / aspect).toInt()
         }
-        screen.layoutParams = FrameLayout.LayoutParams(w, h,
-            if (portrait) Gravity.TOP or Gravity.CENTER_HORIZONTAL else Gravity.CENTER)
+        val gravity = if (portrait) Gravity.TOP or Gravity.CENTER_HORIZONTAL else Gravity.CENTER
+        screen.layoutParams = FrameLayout.LayoutParams(w, h, gravity)
+        // the rewind preview covers the game picture; in landscape it makes room for the strip
+        timeline.preview.layoutParams = if (portrait) FrameLayout.LayoutParams(w, h, gravity) else {
+            val small = (height - dp(180)).coerceAtLeast(height / 3)
+            FrameLayout.LayoutParams((small * aspect).toInt().coerceAtMost(width), small,
+                Gravity.TOP or Gravity.CENTER_HORIZONTAL)
+        }
+        memory.view.layoutParams = FrameLayout.LayoutParams(if (portrait) -1 else dp(400).coerceAtMost(width), -1, Gravity.END)
     }
+
+    // ---- menu ----
 
     private fun buildMenu(): ScrollView {
         val list = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(14), dp(20), dp(14))
+            setPadding(dp(20), dp(10), dp(20), dp(10))
         }
-        fun add(text: String, action: () -> Unit) = list.addView(pill(text, onClick = action),
-            LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
-        fun pair(first: String, firstAction: () -> Unit, second: String, secondAction: () -> Unit) =
-            list.addView(LinearLayout(this).apply {
-                addView(pill(first, onClick = firstAction), LinearLayout.LayoutParams(0, -2, 1f))
-                addView(pill(second, onClick = secondAction),
-                    LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(8) })
-            }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
-        list.addView(label("Menu", 20f, bold = true).apply { setPadding(0, 0, 0, dp(10)) })
-        pair("Lanjutkan", { closeMenu() }, "Atur tombol", { editControls(true) })
-        for (slot in 1..3) pair("Simpan $slot", { save(slot) }, "Muat $slot", { restore(slot) })
-        pair("Frameskip", {
+        fun button(text: String, action: () -> Unit) = pill(text, onClick = action).apply {
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setPadding(dp(8), dp(9), dp(8), dp(9))
+        }
+        fun pair(first: TextView, second: TextView) = list.addView(LinearLayout(this).apply {
+            addView(first, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(second, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(8) })
+        }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) })
+
+        list.addView(label("Menu", 18f, bold = true).apply { setPadding(0, 0, 0, dp(8)) })
+        pair(button("Lanjutkan") { closeMenu() }, button("Atur tombol") { editControls(true) })
+        pair(button("Simpan") { chooseSave() }, button("Muat") { chooseLoad() })
+        speedButton = button("") {
+            chosenSpeed = chosenSpeed % 3 + 1
+            applySpeed()
+            updateMenuTexts()
+        }
+        pair(button("⏪ Rewind") { openTimeline() }, speedButton)
+        pair(button("Cari memori") {
+            menu.visibility = View.GONE
+            if (started) memory.open()
+            updatePause()
+        }, button("Cheat") { memory.showCheats() })
+        val vibration = Vibration(this)
+        vibrateButton = button("") {
+            store.vibrateStrength = (store.vibrateStrength + 1) % Vibration.names.size
+            vibration.tap(store.vibrateStrength)
+            updateMenuTexts()
+        }
+        pair(vibrateButton, button("Frameskip") {
             store.frameskip = (store.frameskip + 1) % 4
             val value = store.frameskip.toString()
             emulation?.post { Native.setOption("fbneo-fixed-frameskip", value) }
             toast("Frameskip: $value")
-        }, "Layar", {
+        })
+        pair(button("Layar") {
             store.stretch = !store.stretch
             fitScreen()
-        })
-        add("Ganti skin tombol") {
+        }, button("Skin tombol") {
             store.padSkin = PadSkin.values()[(store.padSkin.ordinal + 1) % PadSkin.values().size]
             controls.invalidate()
             toast("Skin tombol: ${store.padSkin.title}")
-        }
-        pair("Reset", {
+        })
+        pair(button("Reset") {
             emulation?.post { Native.reset() }
             closeMenu()
-        }, "Keluar", { finish() })
+        }, button("Keluar") { finish() })
         return ScrollView(this).apply {
             setBackgroundColor(Color.argb(235, 14, 17, 30))
+            isClickable = true
             addView(list)
             visibility = View.GONE
         }
     }
+
+    private fun updateMenuTexts() {
+        speedButton.text = "Percepat: ${chosenSpeed}x"
+        vibrateButton.text = "Getar: ${Vibration.names[store.vibrateStrength]}"
+    }
+
+    private fun openMenu() {
+        if (timeline.isOpen || memory.isOpen) return
+        controls.release()
+        releasePad()
+        updateMenuTexts()
+        menu.visibility = View.VISIBLE
+        menu.requestFocus()
+        updatePause()
+    }
+
+    private fun closeMenu() {
+        menu.visibility = View.GONE
+        overlayClosed()
+    }
+
+    // ---- saves ----
+
+    private fun slots() = (1..SaveSlots.COUNT).map { "Slot $it" to store.stateFile(rom, it) }
+
+    /** Saves the state together with a picture of this moment. */
+    private fun write(state: File, done: ((Boolean) -> Unit)? = null) {
+        emulation?.post {
+            val ok = Native.saveState(state.path)
+            if (ok) try {
+                Pictures.saveCurrent(SaveSlots.pictureOf(state))
+            } catch (e: java.io.IOException) {
+                SaveSlots.pictureOf(state).delete()
+            }
+            if (done != null) runOnUiThread { done(ok) }
+        }
+    }
+
+    private fun chooseSave() {
+        if (!started) return
+        showDialog(SaveSlots.show(this, "Simpan ke slot", slots()) { name, file ->
+            fun save() = write(file) { ok -> toast(if (ok) "Tersimpan di $name" else "Gagal menyimpan") }
+            if (!file.isFile) save() else showDialog(dialog().setTitle("Timpa $name?")
+                .setMessage("Simpanan ${SaveSlots.time(file)} akan diganti.")
+                .setPositiveButton("Timpa") { _, _ -> save() }
+                .setNegativeButton("Batal", null)
+                .create())
+        })
+    }
+
+    private fun chooseLoad() {
+        if (!started) return
+        val auto = store.autoStateFile(rom)
+        val all = if (auto.isFile) listOf("Otomatis" to auto) + slots() else slots()
+        showDialog(SaveSlots.show(this, "Muat dari slot", all) { name, file ->
+            if (file.isFile) load(file) else toast("$name masih kosong")
+        })
+    }
+
+    private fun load(file: File) {
+        emulation?.post {
+            val ok = Native.loadState(file.path)
+            runOnUiThread { if (ok) closeMenu() else toast("Gagal memuat simpanan ini") }
+        }
+    }
+
+    private fun askResume(auto: File) {
+        val picture = ImageView(this).apply {
+            setImageBitmap(BitmapFactory.decodeFile(SaveSlots.pictureOf(auto).path))
+            adjustViewBounds = true
+            maxHeight = dp(170)
+            setPadding(0, dp(8), 0, 0)
+        }
+        val question = dialog()
+            .setTitle("Lanjutkan permainan terakhir?")
+            .setMessage(SaveSlots.time(auto))
+            .setView(picture)
+            .setPositiveButton("Lanjutkan") { _, _ ->
+                load(auto)
+                autoSaveAllowed = true
+            }
+            .setNegativeButton("Mulai baru") { _, _ ->
+                emulation?.post { Native.reset() }
+                autoSaveAllowed = true
+            }
+            .setCancelable(false)
+            .create()
+        showDialog(question)
+    }
+
+    // ---- rewind ----
+
+    private fun openTimeline() {
+        if (!started || loadingTimeline || timeline.isOpen) return
+        if (!store.rewind) return toast("Rewind dimatikan di Pengaturan")
+        menu.visibility = View.GONE
+        controls.release()
+        releasePad()
+        loadingTimeline = true
+        updatePause()
+        val thread = emulation ?: return
+        thread.post {
+            Native.markNow()
+            val moments = (0 until Native.timelineSize()).mapNotNull { i ->
+                val info = Native.timelineInfo(i) ?: return@mapNotNull null
+                val pixels = Native.timelinePixels(i) ?: return@mapNotNull null
+                val picture = Pictures.bitmap(info[0], info[1], pixels) ?: return@mapNotNull null
+                Timeline.Moment(picture, (info[2] / thread.framesPerSecond).toFloat())
+            }
+            runOnUiThread {
+                loadingTimeline = false
+                if (moments.size < 2 || isFinishing) {
+                    toast("Belum ada rekaman. Main dulu sebentar.")
+                    overlayClosed()
+                } else {
+                    timeline.open(moments)
+                    controls.visibility = View.INVISIBLE
+                    updatePause()
+                }
+            }
+        }
+    }
+
+    private fun finishTimeline(chosen: Int?) {
+        controls.visibility = View.VISIBLE
+        if (chosen != null) emulation?.post { Native.rewindTo(chosen) }
+        overlayClosed()
+    }
+
+    // ---- button editor ----
 
     private fun buildEditBar(): LinearLayout {
         val bar = LinearLayout(this).apply {
@@ -187,56 +405,102 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         controls.editing = on
         editBar.visibility = if (on) View.VISIBLE else View.GONE
         // the game stays frozen while buttons are being arranged
-        emulation?.paused = on || !inForeground
-        hideSystemBars()
+        overlayClosed()
     }
 
-    private fun save(slot: Int) {
-        if (!started) return
-        val path = store.stateFile(rom, slot).path
-        emulation?.post {
-            val ok = Native.saveState(path)
-            runOnUiThread { toast(if (ok) "Tersimpan di slot $slot" else "Gagal menyimpan") }
-        }
+    // ---- input from touch and from a physical controller ----
+
+    private fun sendInput() = Native.setInput(touchMask or keyMask or axisMask)
+
+    private fun releasePad() {
+        keyMask = 0
+        axisMask = 0
+        fastHeld = false
+        triggers = 0
+        applySpeed()
+        sendInput()
     }
 
-    private fun restore(slot: Int) {
-        val file = store.stateFile(rom, slot)
-        if (!started || !file.isFile) return toast("Slot $slot masih kosong")
-        emulation?.post {
-            val ok = Native.loadState(file.path)
-            runOnUiThread { if (ok) closeMenu() else toast("Gagal memuat slot $slot") }
-        }
+    private fun applySpeed() {
+        emulation?.speed = if (fastHeld) 3 else chosenSpeed
     }
+
+    private fun covered() = menu.visibility == View.VISIBLE || memory.isOpen || timeline.isOpen || controls.editing
+
+    private fun fromController(source: Int) =
+        source and InputDevice.SOURCE_GAMEPAD == InputDevice.SOURCE_GAMEPAD ||
+            source and InputDevice.SOURCE_JOYSTICK == InputDevice.SOURCE_JOYSTICK
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val mapped = Gamepad.map(event.keyCode)
+        // while a panel is open the controller moves between its buttons as usual
+        if (mapped == null || !fromController(event.source) || covered()) return super.dispatchKeyEvent(event)
+        val down = event.action == KeyEvent.ACTION_DOWN
+        controls.hiddenForGamepad = true
+        when (mapped) {
+            Gamepad.MENU -> if (down && event.repeatCount == 0) openMenu()
+            Gamepad.REWIND -> if (down && event.repeatCount == 0) openTimeline()
+            Gamepad.FAST -> {
+                fastHeld = down
+                applySpeed()
+            }
+            else -> {
+                keyMask = if (down) keyMask or (1 shl mapped) else keyMask and (1 shl mapped).inv()
+                sendInput()
+            }
+        }
+        return true
+    }
+
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        if (event.source and InputDevice.SOURCE_JOYSTICK != InputDevice.SOURCE_JOYSTICK || covered()) {
+            return super.dispatchGenericMotionEvent(event)
+        }
+        axisMask = Gamepad.directions(
+            event.getAxisValue(MotionEvent.AXIS_HAT_X), event.getAxisValue(MotionEvent.AXIS_HAT_Y),
+            event.getAxisValue(MotionEvent.AXIS_X), event.getAxisValue(MotionEvent.AXIS_Y))
+        // many controllers report L2 and R2 as analogue triggers
+        val left = maxOf(event.getAxisValue(MotionEvent.AXIS_LTRIGGER), event.getAxisValue(MotionEvent.AXIS_BRAKE)) > 0.5f
+        val right = maxOf(event.getAxisValue(MotionEvent.AXIS_RTRIGGER), event.getAxisValue(MotionEvent.AXIS_GAS)) > 0.5f
+        val now = (if (left) 1 else 0) or (if (right) 2 else 0)
+        if (now != triggers) {
+            val rewindPressed = left && triggers and 1 == 0
+            triggers = now
+            fastHeld = right
+            applySpeed()
+            if (rewindPressed) openTimeline()
+        }
+        if (axisMask != 0) controls.hiddenForGamepad = true
+        sendInput()
+        return true
+    }
+
+    // ---- life cycle ----
 
     private fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
 
-    private fun openMenu() {
-        controls.release()
-        menu.visibility = View.VISIBLE
-        menu.requestFocus()
-        emulation?.paused = true
-    }
-
-    private fun closeMenu() {
-        menu.visibility = View.GONE
-        emulation?.paused = !inForeground
-        hideSystemBars()
-    }
-
-    private fun fail(message: String) {
+    private fun fail(message: String, log: String) {
         if (isFinishing) return
-        AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+        val report = "ROM: ${rom.name}\n$message\n\nCatatan core:\n${log.ifBlank { "(kosong)" }}"
+        showDialog(dialog()
             .setTitle("Tidak bisa memainkan ${rom.name}")
-            .setMessage(message)
+            .setMessage(report.takeLast(1800))
             .setPositiveButton("Kembali") { _, _ -> finish() }
+            .setNeutralButton("Salin catatan") { _, _ ->
+                val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText("Catatan Fbneo", report))
+                toast("Catatan disalin")
+                finish()
+            }
             .setOnCancelListener { finish() }
-            .show()
+            .create())
     }
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         when {
+            timeline.isOpen -> timeline.close(null)
+            memory.isOpen -> memory.close()
             controls.editing -> editControls(false)
             menu.visibility == View.VISIBLE -> closeMenu()
             else -> openMenu()
@@ -247,19 +511,32 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         super.onResume()
         inForeground = true
         hideSystemBars()
-        if (::menu.isInitialized) emulation?.paused = menu.visibility == View.VISIBLE || controls.editing
-    }
-
-    override fun onStop() {
-        if (::controls.isInitialized && controls.editing) editControls(false)  // saves the layout
-        super.onStop()
+        if (::menu.isInitialized) updatePause()
     }
 
     override fun onPause() {
         inForeground = false
-        emulation?.paused = true
-        if (::controls.isInitialized) controls.release()
+        if (::menu.isInitialized) {
+            controls.release()
+            releasePad()
+            updatePause()
+        }
         super.onPause()
+    }
+
+    override fun onStop() {
+        if (::menu.isInitialized) {
+            if (controls.editing) editControls(false)  // saves the layout
+            // not for a few seconds of boot screen, which would replace a real save
+            val played = (emulation?.frames ?: 0L) > 600L
+            if (started && autoSaveAllowed && store.autoResume && played) write(store.autoStateFile(rom))
+        }
+        super.onStop()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        hideSystemBars()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -280,7 +557,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         super.onDestroy()
         val thread = emulation ?: return
         thread.shutdown()
-        thread.join(3000)  // unloading lets the core write its save data
+        thread.join(5000)  // lets the core write its save data and finishes the automatic save
         if (isFinishing) Process.killProcess(Process.myPid())
     }
 

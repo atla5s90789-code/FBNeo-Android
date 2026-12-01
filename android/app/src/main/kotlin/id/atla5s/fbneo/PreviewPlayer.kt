@@ -70,7 +70,7 @@ class PreviewPlayer(
         var clock = System.nanoTime()
         try {
             while (!quit && next() == rom) {
-                val count = Native.runFrame(audio)
+                val count = Native.runFrame(audio, true)
                 if (redraw) {
                     redraw = false
                     Native.redraw()
