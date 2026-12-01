@@ -112,7 +112,7 @@ adb shell input keyevent BACK
 sleep 2
 shot 05-menu
 stop
-game mslug --ez edit true
+game mslug -e show edit
 sleep 7
 # button 1 starts 48 units from the right and 40 from the bottom on a 1920x1080 screen
 adb shell input swipe 1402 648 960 420 600
