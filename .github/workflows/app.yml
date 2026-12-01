@@ -31,6 +31,9 @@ jobs:
       - name: Frontend tests (PC, fake core)
         run: android/hosttest/run.sh
 
+      - name: Unit tests (button layout, cover addresses)
+        run: gradle -p android --no-daemon :app:testDebugUnitTest
+
       - name: Game titles
         run: python3 tools/make_titles.py fbneo/gamelist.txt android/app/src/main/assets/titles.tsv
 

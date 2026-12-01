@@ -28,6 +28,10 @@ Cheats are in `RetroArch/cheats/FBNeo - Arcade Games` (**Quick Menu > Cheats > L
 - Put ROMs in `/sdcard/Fbneo/roms` (or choose another folder in the app). BIOS files such as `neogeo.zip` go next to the ROMs.
 - Optional covers: `/sdcard/Fbneo/covers/<romname>.png`
 - Save states: `/sdcard/Fbneo/states`
+- Portrait and landscape; in-game **Menu > Atur tombol** moves and resizes the touch buttons (saved per orientation)
+- App skins, button skins and your own background picture in **Pengaturan**
+- **Cover** button: pick a picture, or download from the libretro thumbnail collection
+- Live preview: the selected game runs its own demo on the home screen
 
 Built by the **Fbneo app** workflow. Frontend tests run on a PC with `android/hosttest/run.sh`.
 FBNeo is free for non-commercial use only; do not sell this app or add ads. ROMs are not included.

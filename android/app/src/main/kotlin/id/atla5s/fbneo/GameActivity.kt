@@ -23,6 +23,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
     private lateinit var screen: SurfaceView
     private lateinit var controls: TouchControls
     private lateinit var menu: ScrollView
+    private lateinit var editBar: LinearLayout
     private var emulation: EmuThread? = null
     private var aspect = 4f / 3f
     private var started = false
@@ -35,15 +36,19 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         rom = File(path)
         store.createFolders()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        requestedOrientation = store.requestedOrientation()
+        Skins.current = Skins.all.getOrNull(store.uiSkin)
 
         screen = SurfaceView(this)
         screen.holder.addCallback(this)
-        controls = TouchControls(this, store.buttonOpacity, store.vibrate, Native::setInput, ::openMenu)
+        controls = TouchControls(this, store, Native::setInput, ::openMenu)
         menu = buildMenu()
+        editBar = buildEditBar()
         root = FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
             addView(screen, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
             addView(controls, FrameLayout.LayoutParams(-1, -1))
+            addView(editBar, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
             addView(menu, FrameLayout.LayoutParams(dp(320), -1, Gravity.END))
             addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob ->
                 if (r - l != or - ol || b - t != ob - ot) post { fitScreen() }
@@ -56,7 +61,13 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         emulation = EmuThread(
             File(applicationInfo.nativeLibraryDir, "lib$name.so").path, rom.path,
             store.system.path, store.saves.path, store.coreOptions(),
-            onStarted = { runOnUiThread { started = true } },
+            onStarted = {
+                runOnUiThread {
+                    started = true
+                    // emulator test hook (debug builds only)
+                    if (BuildConfig.DEBUG && intent.getBooleanExtra("edit", false)) editControls(true)
+                }
+            },
             onAspect = { value -> runOnUiThread { aspect = value; fitScreen() } },
             onError = { message -> runOnUiThread { fail(message) } },
         ).also { it.start() }
@@ -67,12 +78,16 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         val width = root.width
         val height = root.height
         if (width == 0 || height == 0) return
+        val portrait = height > width
+        // upright phone: picture at the top, buttons below it
+        val room = if (portrait) height * 62 / 100 else height
         var w = width
-        var h = height
+        var h = room
         if (!store.stretch) {
-            if (width > height * aspect) w = (height * aspect).toInt() else h = (width / aspect).toInt()
+            if (width > room * aspect) w = (room * aspect).toInt() else h = (width / aspect).toInt()
         }
-        screen.layoutParams = FrameLayout.LayoutParams(w, h, Gravity.CENTER)
+        screen.layoutParams = FrameLayout.LayoutParams(w, h,
+            if (portrait) Gravity.TOP or Gravity.CENTER_HORIZONTAL else Gravity.CENTER)
     }
 
     private fun buildMenu(): ScrollView {
@@ -89,7 +104,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
                     LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(8) })
             }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
         list.addView(label("Menu", 20f, bold = true).apply { setPadding(0, 0, 0, dp(10)) })
-        add("Lanjutkan") { closeMenu() }
+        pair("Lanjutkan", { closeMenu() }, "Atur tombol", { editControls(true) })
         for (slot in 1..3) pair("Simpan $slot", { save(slot) }, "Muat $slot", { restore(slot) })
         pair("Frameskip", {
             store.frameskip = (store.frameskip + 1) % 4
@@ -100,6 +115,11 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
             store.stretch = !store.stretch
             fitScreen()
         })
+        add("Ganti skin tombol") {
+            store.padSkin = PadSkin.values()[(store.padSkin.ordinal + 1) % PadSkin.values().size]
+            controls.invalidate()
+            toast("Skin tombol: ${store.padSkin.title}")
+        }
         pair("Reset", {
             emulation?.post { Native.reset() }
             closeMenu()
@@ -109,6 +129,37 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
             addView(list)
             visibility = View.GONE
         }
+    }
+
+    private fun buildEditBar(): LinearLayout {
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            background = rounded(Color.argb(225, 14, 17, 30), dp(16).toFloat())
+            visibility = View.GONE
+        }
+        bar.addView(label("Geser tombol. Ketuk untuk memilih.\nTanpa pilihan, ukuran semua ikut berubah.", 12f)
+            .apply { gravity = Gravity.CENTER })
+        val row = LinearLayout(this).apply { setPadding(0, dp(8), 0, 0) }
+        fun add(text: String, action: () -> Unit) = row.addView(pill(text, onClick = action).apply {
+            setPadding(dp(16), dp(8), dp(16), dp(8))
+        }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(4); marginEnd = dp(4) })
+        add("−") { controls.resizeSelected(-0.1f) }
+        add("+") { controls.resizeSelected(0.1f) }
+        add("Awal") { controls.resetLayout() }
+        add("Selesai") { editControls(false) }
+        bar.addView(row)
+        return bar
+    }
+
+    private fun editControls(on: Boolean) {
+        menu.visibility = View.GONE
+        controls.editing = on
+        editBar.visibility = if (on) View.VISIBLE else View.GONE
+        // the game stays frozen while buttons are being arranged
+        emulation?.paused = on || !inForeground
+        hideSystemBars()
     }
 
     private fun save(slot: Int) {
@@ -156,14 +207,23 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        if (menu.visibility == View.VISIBLE) closeMenu() else openMenu()
+        when {
+            controls.editing -> editControls(false)
+            menu.visibility == View.VISIBLE -> closeMenu()
+            else -> openMenu()
+        }
     }
 
     override fun onResume() {
         super.onResume()
         inForeground = true
         hideSystemBars()
-        if (::menu.isInitialized) emulation?.paused = menu.visibility == View.VISIBLE
+        if (::menu.isInitialized) emulation?.paused = menu.visibility == View.VISIBLE || controls.editing
+    }
+
+    override fun onStop() {
+        if (::controls.isInitialized && controls.editing) editControls(false)  // saves the layout
+        super.onStop()
     }
 
     override fun onPause() {

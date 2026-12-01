@@ -21,7 +21,7 @@ fun Context.label(text: String, size: Float, color: Int = Color.WHITE, bold: Boo
         it.text = text
         it.textSize = size
         it.setTextColor(color)
-        if (bold) it.typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+        if (bold) it.typeface = Skins.get().font
     }
 
 /** A focusable pill button; white when focused or pressed. */
@@ -30,10 +30,11 @@ fun Context.pill(text: String, primary: Boolean = false, onClick: () -> Unit): T
     view.setPadding(dp(26), dp(10), dp(26), dp(10))
     view.isFocusable = true
     view.isClickable = true
+    val skin = Skins.get()
     fun style(active: Boolean) {
-        val fill = if (active || primary) Color.WHITE else Color.argb(40, 255, 255, 255)
-        view.background = rounded(fill, dp(24).toFloat())
-        view.setTextColor(if (active || primary) Color.rgb(16, 18, 30) else Color.WHITE)
+        val fill = if (active || primary) skin.accent else Color.argb(40, 255, 255, 255)
+        view.background = rounded(fill, dp(minOf(24, skin.cardRadius * 2)).toFloat())
+        view.setTextColor(if (active || primary) skin.accentText else skin.text)
     }
     style(false)
     view.setOnFocusChangeListener { _, focused -> style(focused) }

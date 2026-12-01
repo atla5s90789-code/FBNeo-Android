@@ -1,7 +1,5 @@
 package id.atla5s.fbneo
 
-import android.media.AudioAttributes
-import android.media.AudioFormat
 import android.media.AudioTrack
 import android.os.Process
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -34,7 +32,7 @@ class EmuThread(
         onStarted()
         val rate = Native.sampleRate().roundToInt().coerceIn(8000, 192000)
         val fps = Native.fps().takeIf { it > 1 } ?: 60.0
-        val track = createTrack(rate)
+        val track = AudioOut.create(rate)
         val audio = ShortArray(rate / 5)  // far more than one frame of stereo
         var aspect = 0f
         var next = System.nanoTime()
@@ -72,22 +70,5 @@ class EmuThread(
             track?.release()
             Native.unload()
         }
-    }
-
-    private fun createTrack(rate: Int): AudioTrack? = try {
-        val minimum = AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT)
-        val fourFrames = rate / 60 * 4 * 4  // stereo, 16 bit
-        AudioTrack.Builder()
-            .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME)
-                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
-            .setAudioFormat(AudioFormat.Builder().setSampleRate(rate)
-                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO).build())
-            .setBufferSizeInBytes(maxOf(minimum, fourFrames))
-            .setTransferMode(AudioTrack.MODE_STREAM)
-            .build()
-            .takeIf { it.state == AudioTrack.STATE_INITIALIZED }
-    } catch (e: RuntimeException) {
-        null
     }
 }

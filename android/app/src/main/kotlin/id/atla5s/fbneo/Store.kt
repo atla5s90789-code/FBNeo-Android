@@ -1,6 +1,7 @@
 package id.atla5s.fbneo
 
 import android.content.Context
+import android.content.pm.ActivityInfo
 import android.os.Environment
 import java.io.File
 
@@ -38,6 +39,52 @@ class Store(private val context: Context) {
     var vibrate: Boolean
         get() = prefs.getBoolean("vibrate", true)
         set(value) = prefs.edit().putBoolean("vibrate", value).apply()
+
+    var uiSkin: Int
+        get() = prefs.getInt("uiSkin", 0)
+        set(value) = prefs.edit().putInt("uiSkin", value).apply()
+
+    var padSkin: PadSkin
+        get() = PadSkin.values().getOrElse(prefs.getInt("padSkin", 0)) { PadSkin.GLASS }
+        set(value) = prefs.edit().putInt("padSkin", value.ordinal).apply()
+
+    /** 0 follows the phone, 1 landscape, 2 portrait. */
+    var orientation: Int
+        get() = prefs.getInt("orientation", 0)
+        set(value) = prefs.edit().putInt("orientation", value).apply()
+
+    fun requestedOrientation(): Int = when (orientation) {
+        1 -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        2 -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+        else -> ActivityInfo.SCREEN_ORIENTATION_FULL_USER
+    }
+
+    fun padLayout(portrait: Boolean): String? = prefs.getString(if (portrait) "padPortrait" else "padLandscape", null)
+
+    fun setPadLayout(portrait: Boolean, value: String?) =
+        prefs.edit().putString(if (portrait) "padPortrait" else "padLandscape", value).apply()
+
+    var preview: Boolean
+        get() = prefs.getBoolean("preview", true)
+        set(value) = prefs.edit().putBoolean("preview", value).apply()
+
+    var previewSound: Boolean
+        get() = prefs.getBoolean("previewSound", false)
+        set(value) = prefs.edit().putBoolean("previewSound", value).apply()
+
+    /** Set while a preview is starting; still set at the next launch means it crashed the app. */
+    var previewLoading: String?
+        get() = prefs.getString("previewLoading", null)
+        set(value) {
+            // commit, not apply: must be on disk before the core gets a chance to crash
+            prefs.edit().putString("previewLoading", value).commit()
+        }
+
+    var previewBlocked: Set<String>
+        get() = prefs.getStringSet("previewBlocked", emptySet()).orEmpty().toSet()
+        set(value) = prefs.edit().putStringSet("previewBlocked", value).apply()
+
+    val backgroundImage get() = File(base, "background.jpg")
 
     var lastGame: String?
         get() = prefs.getString("lastGame", null)

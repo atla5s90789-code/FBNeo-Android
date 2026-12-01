@@ -1,5 +1,5 @@
 #!/bin/sh
-# Smoke test on an emulator with the fake core. Usage: emulator_test.sh DEBUG_APK OUTPUT_DIR
+# Test on an emulator with the fake core. Usage: emulator_test.sh DEBUG_APK OUTPUT_DIR
 set -eu
 APK=$1
 OUT=$2
@@ -7,7 +7,25 @@ PKG=id.atla5s.fbneo
 mkdir -p "$OUT"
 
 shot() { adb exec-out screencap -p > "$OUT/$1.png"; }
-alive() { adb shell ps | grep -q "$1" || { echo "process $1 is not running"; adb logcat -d > "$OUT/logcat.txt"; exit 1; }; }
+fail() { echo "FAILED: $1"; adb logcat -d > "$OUT/logcat.txt"; grep -E "AndroidRuntime|FATAL|Fatal" "$OUT/logcat.txt" | tail -40; exit 1; }
+alive() { adb shell ps | tr -d '\r' | grep -q " $1\$" || fail "process $1 is not running"; }
+stop() { adb shell am force-stop $PKG; sleep 1; }
+home() { adb shell am start -W -n $PKG/.HomeActivity -e core testcore "$@"; }
+game() { rom=$1; shift; adb shell am start -W -n $PKG/.GameActivity -e rom "/sdcard/Fbneo/roms/$rom.zip" -e core testcore "$@"; }
+prefs_read() { adb shell run-as $PKG cat shared_prefs/fbneo.xml | tr -d '\r'; }
+# usage: prefs ORIENTATION UI_SKIN PAD_SKIN
+prefs() {
+  cat > prefs.xml <<XML
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map>
+    <int name="orientation" value="$1" />
+    <int name="uiSkin" value="$2" />
+    <int name="padSkin" value="$3" />
+</map>
+XML
+  adb push prefs.xml /data/local/tmp/prefs.xml > /dev/null
+  adb shell "run-as $PKG sh -c 'mkdir -p shared_prefs && cat /data/local/tmp/prefs.xml > shared_prefs/fbneo.xml'"
+}
 
 adb install -g "$APK"
 adb shell settings put secure immersive_mode_confirmations confirmed
@@ -17,34 +35,101 @@ for rom in kof98 mslug sf2 dino 1942 samsho2 neogeo; do
 done
 adb logcat -c
 
-adb shell am start -W -n $PKG/.HomeActivity
+echo "== home, landscape, live preview moves"
+prefs 1 0 0
+home
 sleep 8
-shot 1-home
+shot 01-home
+sleep 1
+shot 02-home-later
 alive $PKG
+python3 -c 'import PIL' 2>/dev/null || python3 -m pip install --quiet pillow
+python3 - "$OUT" <<'PY' || fail "preview is not moving"
+import sys
+from PIL import Image, ImageChops
+a, b = (Image.open("%s/%s.png" % (sys.argv[1], n)).convert("RGB") for n in ("01-home", "02-home-later"))
+# lower right part holds the cabinet screen; the clock is at the top
+box = (a.width // 2, a.height // 2, a.width, a.height)
+area = ImageChops.difference(a.crop(box), b.crop(box)).getbbox()
+print("changed area:", area)
+sys.exit(0 if area else 1)
+PY
 
-adb shell am start -W -n $PKG/.GameActivity -e rom /sdcard/Fbneo/roms/mslug.zip -e core testcore
-sleep 8
-shot 2-game
+echo "== real cover download from the thumbnail server"
+stop
+home --ez autocover true
+sleep 45
+adb shell ls /sdcard/Fbneo/covers | tr -d '\r' | tee covers.txt
+grep -q '\.png$' covers.txt || fail "no cover was downloaded"
+stop
+home
+sleep 7
+shot 03-home-covers
+
+echo "== game, then move a button in the editor"
+stop
+game mslug
+sleep 7
+shot 04-game
 alive $PKG:game
-
 adb shell input keyevent BACK
-sleep 3
-shot 3-menu
+sleep 2
+shot 05-menu
+stop
+game mslug --ez edit true
+sleep 7
+# button 1 starts 48 units from the right and 40 from the bottom on a 1920x1080 screen
+adb shell input swipe 1402 648 960 420 600
+sleep 2
+shot 06-editor
+adb shell input keyevent BACK
+sleep 2
+prefs_read | tee prefs.txt
+python3 - <<'PY' || fail "moved button was not saved"
+import re, sys
+text = open("prefs.txt").read()
+m = re.search(r"padLandscape\">[^<]*?b1:([0-9.]+),([0-9.]+),", text)
+print(m and m.groups())
+sys.exit(0 if m and abs(float(m[1]) - 0.5) < 0.06 and abs(float(m[2]) - 0.39) < 0.06 else 1)
+PY
 
-adb shell am force-stop $PKG
-adb shell am start -W -n $PKG/.GameActivity -e rom /sdcard/Fbneo/roms/vertical.zip -e core testcore
+echo "== portrait, other skins"
+stop
+prefs 2 1 2
+home
 sleep 8
-shot 4-vertical
+shot 07-portrait-home-neon
+alive $PKG
+stop
+game mslug
+sleep 7
+shot 08-portrait-game-neon
 alive $PKG:game
-
-adb shell am force-stop $PKG
-adb shell am start -W -n $PKG/.GameActivity -e rom /sdcard/Fbneo/roms/broken.zip -e core testcore
+stop
+game vertical
+sleep 7
+shot 09-portrait-vertical-game
+stop
+prefs 2 2 1
+home
+sleep 8
+shot 10-portrait-home-dingdong
+stop
+game mslug
+sleep 7
+shot 11-portrait-game-dingdong
+stop
+prefs 1 3 1
+home
+sleep 8
+shot 12-home-crt
+stop
+game broken
 sleep 6
-shot 5-error
+shot 13-error
 
 adb logcat -d > "$OUT/logcat.txt"
 if grep -E "FATAL EXCEPTION|Fatal signal" "$OUT/logcat.txt"; then
-  echo "the app crashed"
-  exit 1
+  fail "the app crashed"
 fi
 echo "EMULATOR TEST PASSED"

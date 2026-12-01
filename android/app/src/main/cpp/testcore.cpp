@@ -73,6 +73,9 @@ API void retro_run() {
             const int px = game.x + x, py = game.y + y;
             if (px >= 0 && px < W && py >= 0 && py < H) pixels[py * W + px] = 0xFFFF;
         }
+    // a bar sweeping along the bottom, so movement is visible without any input
+    for (int y = H - 24; y < H - 12; ++y)
+        for (int x = 0; x < 40; ++x) pixels[y * W + (game.ticks * 3 + x) % W] = 0xFFE0;
     video(pixels, W, H, W * 2);
     static int16_t silence[800 * 2] = {};
     audioBatch(silence, 800);

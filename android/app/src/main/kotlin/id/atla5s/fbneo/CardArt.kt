@@ -44,6 +44,8 @@ class CardArt(private val game: Game, private val cover: Bitmap?, private val ra
     companion object {
         private val cache = LruCache<String, Bitmap>(24)
 
+        fun forget() = cache.evictAll()
+
         fun color(id: String, saturation: Float, value: Float): Int {
             val hue = ((id.hashCode() % 360) + 360) % 360
             return Color.HSVToColor(floatArrayOf(hue.toFloat(), saturation, value))

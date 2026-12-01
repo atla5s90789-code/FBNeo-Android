@@ -13,7 +13,7 @@ android {
         // 28 keeps plain file access to ROM folders, which the core needs (it opens paths).
         targetSdk = 28
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
-        versionName = "0.1.$versionCode"
+        versionName = "0.2.$versionCode"
     }
 
     signingConfigs {
@@ -52,8 +52,10 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
     sourceSets["main"].java.srcDir("src/main/kotlin")
+    sourceSets["test"].java.srcDir("src/test/kotlin")
 }
 
 dependencies {
     implementation("androidx.recyclerview:recyclerview:1.3.2")
+    testImplementation("junit:junit:4.13.2")
 }
