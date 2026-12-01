@@ -21,7 +21,13 @@ class Timeline(private val activity: Activity, private val onDone: (Int?) -> Uni
     private var moments: List<Moment> = emptyList()
     private var index = 0
 
-    /** Large view of the chosen moment; the activity places it exactly over the game picture. */
+    /** Hides the paused game, so only the chosen moment is on screen. */
+    val shade = View(activity).apply {
+        setBackgroundColor(Color.BLACK)
+        visibility = View.GONE
+    }
+
+    /** Large view of the chosen moment; the activity gives it the shape of the game picture. */
     val preview = ImageView(activity).apply {
         scaleType = ImageView.ScaleType.FIT_XY
         visibility = View.GONE
@@ -74,6 +80,7 @@ class Timeline(private val activity: Activity, private val onDone: (Int?) -> Uni
         index = list.lastIndex
         seek.max = list.lastIndex.coerceAtLeast(0)
         panel.visibility = View.VISIBLE
+        shade.visibility = View.VISIBLE
         preview.visibility = View.VISIBLE
         adapter.notifyDataSetChanged()
         choose(list.lastIndex)
@@ -98,6 +105,7 @@ class Timeline(private val activity: Activity, private val onDone: (Int?) -> Uni
     fun close(result: Int?) {
         if (!isOpen) return
         panel.visibility = View.GONE
+        shade.visibility = View.GONE
         preview.visibility = View.GONE
         preview.setImageDrawable(null)
         moments = emptyList()

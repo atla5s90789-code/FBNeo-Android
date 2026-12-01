@@ -75,11 +75,12 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
             setBackgroundColor(Color.BLACK)
             addView(screen, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
             addView(controls, FrameLayout.LayoutParams(-1, -1))
+            addView(timeline.shade, FrameLayout.LayoutParams(-1, -1))
             addView(timeline.preview, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
             addView(timeline.panel, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
             addView(editBar, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
             addView(menu, FrameLayout.LayoutParams(dp(320), -1, Gravity.END))
-            addView(memory.view, FrameLayout.LayoutParams(-1, -1, Gravity.END))
+            addView(memory.view, FrameLayout.LayoutParams(-1, -1, Gravity.START))
             addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob ->
                 if (r - l != or - ol || b - t != ob - ot) post {
                     fitScreen()
@@ -159,7 +160,8 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
             FrameLayout.LayoutParams((small * aspect).toInt().coerceAtMost(width), small,
                 Gravity.TOP or Gravity.CENTER_HORIZONTAL)
         }
-        memory.view.layoutParams = FrameLayout.LayoutParams(if (portrait) -1 else dp(400).coerceAtMost(width), -1, Gravity.END)
+        // on the left in landscape: the navigation bar that comes with the keyboard is on the right
+        memory.view.layoutParams = FrameLayout.LayoutParams(if (portrait) -1 else dp(400).coerceAtMost(width), -1, Gravity.START)
     }
 
     // ---- menu ----
@@ -433,8 +435,10 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val mapped = Gamepad.map(event.keyCode)
-        // while a panel is open the controller moves between its buttons as usual
-        if (mapped == null || !fromController(event.source) || covered()) return super.dispatchKeyEvent(event)
+        // BUTTON_* codes only come from game controllers, whatever source they report; arrows must
+        // come from one. While a panel is open the controller moves between its buttons as usual.
+        val ours = KeyEvent.isGamepadButton(event.keyCode) || fromController(event.source)
+        if (mapped == null || !ours || covered()) return super.dispatchKeyEvent(event)
         val down = event.action == KeyEvent.ACTION_DOWN
         controls.hiddenForGamepad = true
         when (mapped) {

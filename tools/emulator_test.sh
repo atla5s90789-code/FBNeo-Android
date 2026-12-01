@@ -192,10 +192,11 @@ sleep 2
 alive $PKG:game
 
 echo "== controller: L2 opens rewind, a button hides the touch controls"
-adb shell input gamepad keyevent 96
+# (Android 7's "input" cannot name a source together with keyevent)
+adb shell input keyevent 96
 sleep 1
 shot 20-gamepad-hides-buttons
-adb shell input gamepad keyevent 104
+adb shell input keyevent 104
 sleep 2
 see "Main dari sini"
 adb shell input keyevent BACK
@@ -253,7 +254,7 @@ prefs 2 0 0
 game kof98
 sleep 12
 shot 24-portrait-game
-adb shell input gamepad keyevent 104
+adb shell input keyevent 104
 sleep 2
 see "Main dari sini"
 shot 25-portrait-rewind

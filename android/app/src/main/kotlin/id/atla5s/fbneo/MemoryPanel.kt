@@ -140,6 +140,7 @@ class MemoryPanel(
     private fun hideKeyboard() {
         val keyboard = activity.getSystemService(Activity.INPUT_METHOD_SERVICE) as InputMethodManager
         keyboard.hideSoftInputFromWindow(view.windowToken, 0)
+        view.postDelayed({ activity.hideSystemBars() }, 400)  // the keyboard brings them back
     }
 
     private fun updateControls() {
