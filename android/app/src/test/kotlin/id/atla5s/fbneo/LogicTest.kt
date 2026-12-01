@@ -59,8 +59,9 @@ class LogicTest {
     @Test fun coverAddresses() {
         assertEquals("Street Fighter II_ The World Warrior", CoverNames.fileName("Street Fighter II: The World Warrior"))
         assertEquals("A _ B _ C_", CoverNames.fileName("A / B & C?"))
-        val url = CoverNames.urls("Metal Slug - Super Vehicle-001 (+test)").first()
-        assertEquals("https://thumbnails.libretro.com/FBNeo%20-%20Arcade%20Games/Named_Boxarts/" +
-            "Metal%20Slug%20-%20Super%20Vehicle-001%20%28%2Btest%29.png", url)
+        val urls = CoverNames.urls("Metal Slug - Super Vehicle-001 (+test)")
+        assertEquals("https://raw.githubusercontent.com/libretro-thumbnails/FBNeo_-_Arcade_Games/master/Named_Boxarts/" +
+            "Metal%20Slug%20-%20Super%20Vehicle-001%20%28%2Btest%29.png", urls.first())
+        assertEquals(6, urls.size)
     }
 }
