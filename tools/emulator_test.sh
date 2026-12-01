@@ -7,7 +7,7 @@ PKG=id.atla5s.fbneo
 mkdir -p "$OUT"
 
 shot() { adb exec-out screencap -p > "$OUT/$1.png"; }
-fail() { echo "FAILED: $1"; adb logcat -d > "$OUT/logcat.txt"; grep -E "AndroidRuntime|FATAL|Fatal" "$OUT/logcat.txt" | tail -40; exit 1; }
+fail() { echo "FAILED: $1"; adb logcat -d > "$OUT/logcat.txt"; grep -E "AndroidRuntime|FATAL|Fatal" "$OUT/logcat.txt" | tail -40; echo "-- keys:"; grep FbneoInput "$OUT/logcat.txt" | tail -30; adb shell dumpsys window | grep -E "mCurrentFocus|mFocusedApp"; exit 1; }
 alive() { adb shell ps | tr -d '\r' | grep -q " $1\$" || fail "process $1 is not running"; }
 stop() { adb shell am force-stop $PKG; sleep 1; }
 home() { adb shell am start -W -n $PKG/.HomeActivity -e core testcore "$@"; }

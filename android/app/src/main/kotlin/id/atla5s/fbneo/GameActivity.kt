@@ -434,6 +434,9 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
             source and InputDevice.SOURCE_JOYSTICK == InputDevice.SOURCE_JOYSTICK
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (BuildConfig.DEBUG) android.util.Log.d("FbneoInput", "key ${event.keyCode} action ${event.action} " +
+            "menu ${menu.visibility == View.VISIBLE} memory ${memory.isOpen} timeline ${timeline.isOpen} " +
+            "loading $loadingTimeline dialogs $dialogs")
         val mapped = Gamepad.map(event.keyCode)
         // BUTTON_* codes only come from game controllers, whatever source they report; arrows must
         // come from one. While a panel is open the controller moves between its buttons as usual.
@@ -502,6 +505,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
+        if (BuildConfig.DEBUG) android.util.Log.d("FbneoInput", "back")
         when {
             timeline.isOpen -> timeline.close(null)
             memory.isOpen -> memory.close()
