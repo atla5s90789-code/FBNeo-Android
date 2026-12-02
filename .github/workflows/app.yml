@@ -37,6 +37,15 @@ jobs:
       - name: Game titles
         run: python3 tools/make_titles.py fbneo/gamelist.txt android/app/src/main/assets/titles.tsv
 
+      # A pgm.zip from MAME has only 4 files. FBNeo also lists two custom BIOS files (used by a few
+      # games only) as required, so every IGS PGM game refuses to start. Mark those two optional.
+      - name: Make the two custom PGM BIOS files optional
+        run: |
+          F=fbneo/src/burn/drv/pgm/d_pgm.cpp
+          sed -i -E '/"ddp3_bios\.u37"|"bios\.u42"/{/0x8[45] - 68K BIOS/s/BRF_PRG \| BRF_BIOS/BRF_PRG | BRF_BIOS | BRF_OPT/}' "$F"
+          test "$(grep -cE 'BRF_BIOS \| BRF_OPT' "$F")" = 2 || { echo "patch did not apply"; grep -n 'ddp3_bios.u37\|bios.u42' "$F"; exit 1; }
+          grep -n 'BRF_BIOS | BRF_OPT' "$F"
+
       - name: Build FBNeo core (arm64-v8a)
         run: |
           NDK="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"
