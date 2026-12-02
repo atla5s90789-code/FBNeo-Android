@@ -251,17 +251,26 @@ see "✕ sf2"
 see "sf2.zip   •   1 dari 1"
 shot 22-search
 tap "✕ sf2"
-down() { for n in 1 2 3; do adb shell input swipe 960 800 960 250 300; sleep 1; done; sleep 0.5; }
+# scroll the settings list until the text shows up
+seek() {
+  for n in 1 2 3 4 5 6 7 8; do
+    find_ui "$1" && return 0
+    adb shell input swipe 960 800 960 300 300
+    sleep 1
+  done
+  shot "missing"; fail "not found when scrolling: $1"
+}
 tap "Pengaturan"
-down
-see "Getar tombol: sedang"
+seek "Getar tombol: sedang"
 shot 23-settings
 tap "Getar tombol"
-down
-see "Getar tombol: kuat"
+seek "Getar tombol: kuat"
 tap "Getar tombol"
-down
-see "Getar tombol: mati"
+seek "Getar tombol: mati"
+seek "Suara halus saat game lambat: aktif"
+seek "Profil performa: Seimbang"
+adb shell input keyevent BACK
+sleep 1
 
 echo "== portrait: rewind and memory panel"
 stop
