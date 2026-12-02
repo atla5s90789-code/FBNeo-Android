@@ -365,14 +365,12 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
             store.padSkin = PadSkin.values()[(store.padSkin.ordinal + 1) % PadSkin.values().size]
             controls.invalidate()
             toast("Skin tombol: ${store.padSkin.title}")
-        })
-        pair(button("Reset") {
+        }, button("Artwork") { menu.visibility = View.GONE; artworkMenu(); updatePause() })
+        pair(button("Pengaturan game") { gameSettings() }, button("Reset") {
             emulation?.post { Native.reset() }
             closeMenu()
-        }, button("Keluar") { finish() })
-        
-        pair(button("Artwork") { menu.visibility = View.GONE; artworkMenu(); updatePause() },
-            button("Pengaturan game") { gameSettings() })
+        })
+        list.addView(button("Keluar") { finish() }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) })
         return ScrollView(this).apply {
             setBackgroundColor(Color.argb(235, 14, 17, 30))
             isClickable = true
