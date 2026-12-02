@@ -624,6 +624,8 @@ class HomeActivity : Activity(), SurfaceHolder.Callback, PreviewPlayer.Listener 
             "BIOS Neo Geo: ${Store.neoModes[store.neoMode].second}",
             "Artwork di game: " + onOff(store.showArtwork),
             "Profil performa: ${Store.profiles[store.performance].name}",
+            "Suara halus saat game lambat: " + onOff(store.smoothSound),
+            "Penyangga suara: ${Store.soundBuffers[store.soundBuffer].first}",
         )
         dialog()
             .setTitle("Pengaturan")
@@ -661,6 +663,8 @@ class HomeActivity : Activity(), SurfaceHolder.Callback, PreviewPlayer.Listener 
                         chooseProfile()
                         return@setItems
                     }
+                    17 -> store.smoothSound = !store.smoothSound
+                    18 -> store.soundBuffer = (store.soundBuffer + 1) % Store.soundBuffers.size
                 }
                 applyLook()
                 showSettings()

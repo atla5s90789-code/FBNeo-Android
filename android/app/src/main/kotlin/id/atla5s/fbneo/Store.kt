@@ -65,6 +65,16 @@ class Store(private val context: Context) {
         rewind = p.rewind
     }
 
+    /** Stretches sound when a game runs slowly, instead of crackling. */
+    var smoothSound: Boolean
+        get() = prefs.getBoolean("smoothSound", true)
+        set(value) = prefs.edit().putBoolean("smoothSound", value).apply()
+
+    /** Index into [soundBuffers]. */
+    var soundBuffer: Int
+        get() = prefs.getInt("soundBuffer", 1).coerceIn(0, soundBuffers.lastIndex)
+        set(value) = prefs.edit().putInt("soundBuffer", value).apply()
+
     var rewind: Boolean
         get() = prefs.getBoolean("rewind", true)
         set(value) = prefs.edit().putBoolean("rewind", value).apply()
@@ -191,6 +201,9 @@ class Store(private val context: Context) {
             Profile("Sangat ringan", "Gambar tiap 2 frame, CPU 65%, tanpa rewind. Untuk game paling berat.",
                 1, true, false, "65%", "44100", "disabled"),
         )
+
+        /** Name and size in video frames: a bigger buffer crackles less but sound lags a little behind. */
+        val soundBuffers = listOf("kecil" to 4, "sedang" to 10, "besar" to 20)
 
         val cpuSpeeds = listOf("100%", "90%", "80%", "70%", "60%", "50%")  // game menu steps
 

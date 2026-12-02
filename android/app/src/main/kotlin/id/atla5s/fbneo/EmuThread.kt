@@ -9,6 +9,7 @@ class EmuThread(
     private val corePath: String, private val romPath: String, private val systemDir: String,
     private val saveDir: String, private val options: Map<String, String>, private val rewind: Boolean,
     private val onStarted: () -> Unit, private val onAspect: (Float) -> Unit,
+    private val smoothSound: Boolean, private val bufferFrames: Int,
     private val onError: (String, String) -> Unit,
 ) : Thread("fbneo-emulation") {
     @Volatile var paused = false
@@ -46,8 +47,11 @@ class EmuThread(
         // a point every half second, up to about a minute
         if (rewind) Native.setRewind(REWIND_MEGABYTES, (fps / 2).roundToInt(), REWIND_POINTS)
         onStarted()
-        val track = AudioOut.create(rate)
+        val track = AudioOut.create(rate, bufferFrames)
         val audio = ShortArray(rate / 5)  // far more than one frame of stereo
+        val longer = ShortArray(rate / 2)
+        val stretch = AudioStretch()
+        val frameMillis = 1000.0 / fps
         var aspect = 0f
         var next = System.nanoTime()
         var playing = false
@@ -68,14 +72,24 @@ class EmuThread(
                 // fast forward: several frames, but only the last one is drawn and heard
                 val steps = speed
                 var count = 0
+                val began = System.nanoTime()
                 for (step in 1..steps) count = Native.runFrame(audio, step == steps)
+                if (steps == 1) stretch.measure((System.nanoTime() - began) / 1e6, frameMillis)
                 frames += steps
                 val current = Native.aspectRatio()
                 if (current != aspect) {
                     aspect = current
                     onAspect(current)
                 }
-                if (track != null && count > 0 && track.write(audio, 0, count) >= 0) {
+                var data = audio
+                if (smoothSound && steps == 1 && count > 0) {
+                    val factor = stretch.factor()
+                    if (factor > 1.0) {
+                        count = stretch.stretch(audio, count, factor, longer)
+                        data = longer
+                    } else stretch.stretch(audio, count, 1.0, longer)  // only remembers the last sample
+                }
+                if (track != null && count > 0 && track.write(data, 0, count) >= 0) {
                     next = System.nanoTime()
                 } else {
                     // no sound available: keep time with the clock instead

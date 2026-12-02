@@ -151,3 +151,38 @@ class ProfileTest {
         assertEquals(false, Store.profiles.last().rewind)
     }
 }
+
+class AudioStretchTest {
+    @Test fun keepsUpMeansNoChange() {
+        val s = AudioStretch()
+        repeat(30) { s.measure(10.0, 16.7) }
+        assertEquals(1.0, s.factor(), 0.0)
+        val input = shortArrayOf(1, 2, 3, 4)
+        val out = ShortArray(16)
+        assertEquals(4, s.stretch(input, 4, s.factor(), out))
+        assertArrayEquals(input, out.copyOf(4))
+    }
+
+    @Test fun slowGameGetsLongerSound() {
+        val s = AudioStretch()
+        repeat(60) { s.measure(25.0, 20.0) }  // 25 % too slow
+        val f = s.factor()
+        assertEquals(1.25 * 1.03, f, 0.02)
+        val input = ShortArray(200) { (it / 2 * 100).toShort() }  // 100 frames, rising ramp
+        val out = ShortArray(400)
+        val written = s.stretch(input, 200, f, out)
+        assertEquals(Math.round(100 * f).toInt() * 2, written)
+        // a ramp stays a ramp: nothing jumps
+        var biggest = 0
+        for (i in 1 until written / 2) biggest = maxOf(biggest, Math.abs(out[i * 2] - out[(i - 1) * 2]))
+        assert(biggest < 100) { "jump of $biggest" }
+    }
+
+    @Test fun limitedAndSafe() {
+        val s = AudioStretch()
+        repeat(60) { s.measure(200.0, 16.7) }
+        assertEquals(2.5, s.factor(), 0.0)
+        assertEquals(0, s.stretch(ShortArray(0), 0, 2.0, ShortArray(8)))
+        assertEquals(8, s.stretch(ShortArray(4), 4, 2.5, ShortArray(8)))  // cut at the output size
+    }
+}
