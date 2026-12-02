@@ -295,6 +295,7 @@ ImageDraw.Draw(bg).ellipse([100, 100, 1180, 620], outline=(255, 255, 255), width
 bg.save("plain.png")
 PY
 stop
+adb shell rm -f /sdcard/Fbneo/states/mslug.auto.state /sdcard/Fbneo/states/mslug.auto.state.png
 adb shell mkdir -p /sdcard/Fbneo/artwork
 adb push frame.png /sdcard/Fbneo/artwork/mslug.png > /dev/null
 prefs 1 0 0
@@ -303,6 +304,7 @@ sleep 8
 shot 28-artwork-frame
 stop
 adb push plain.png /sdcard/Fbneo/artwork/mslug.png > /dev/null
+adb shell rm -f /sdcard/Fbneo/states/mslug.auto.state /sdcard/Fbneo/states/mslug.auto.state.png
 game mslug
 sleep 8
 shot 29-artwork-background
