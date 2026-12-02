@@ -109,13 +109,35 @@ class Store(private val context: Context) {
         try { File(states, ".nomedia").createNewFile() } catch (e: java.io.IOException) { }
     }
 
+    /** Index into [neoModes]. */
+    var neoMode: Int
+        get() = prefs.getInt("neoMode", 0).coerceIn(0, neoModes.lastIndex)
+        set(value) = prefs.edit().putInt("neoMode", value).apply()
+
+    /** Where the core looks for neogeo.zip: the ROM folder and the system folder. */
+    fun neoBiosFound() = listOf(romDir, system, File(system, "fbneo")).any { File(it, "neogeo.zip").isFile }
+
     fun coreOptions(): Map<String, String> {
-        val options = linkedMapOf("fbneo-fixed-frameskip" to frameskip.toString())
+        val options = linkedMapOf("fbneo-fixed-frameskip" to frameskip.toString(),
+            "fbneo-neogeo-mode" to neoModes[neoMode].first)
         if (lightMode) {
             options["fbneo-sample-interpolation"] = "disabled"
             options["fbneo-fm-interpolation"] = "disabled"
         }
         return options
+    }
+
+    companion object {
+        /** Core option value and the name shown. UNIBIOS has a cheat menu of its own. */
+        val neoModes = listOf(
+            "DIPSWITCH" to "Ikut pengaturan game (bawaan)",
+            "UNIBIOS" to "UNIBIOS (ada menu cheat)",
+            "MVS_EUR" to "MVS Eropa/Asia",
+            "MVS_USA" to "MVS Amerika",
+            "MVS_JAP" to "MVS Jepang",
+            "AES_EUR" to "AES Eropa/Asia",
+            "AES_JAP" to "AES Jepang",
+        )
     }
 
     fun stateFile(rom: File, slot: Int) = File(states, "${rom.nameWithoutExtension}.slot$slot.state")

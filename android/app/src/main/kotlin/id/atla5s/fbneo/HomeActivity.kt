@@ -620,6 +620,7 @@ class HomeActivity : Activity(), SurfaceHolder.Callback, PreviewPlayer.Listener 
             "Getar tombol: ${Vibration.names[store.vibrateStrength]}",
             "Rewind: " + onOff(store.rewind),
             "Tawarkan lanjut otomatis: " + onOff(store.autoResume),
+            "BIOS Neo Geo: ${Store.neoModes[store.neoMode].second}",
         )
         dialog()
             .setTitle("Pengaturan")
@@ -647,11 +648,30 @@ class HomeActivity : Activity(), SurfaceHolder.Callback, PreviewPlayer.Listener 
                     }
                     11 -> store.rewind = !store.rewind
                     12 -> store.autoResume = !store.autoResume
+                    13 -> {
+                        chooseNeoBios()
+                        return@setItems
+                    }
                 }
                 applyLook()
                 showSettings()
             }
             .setPositiveButton("Selesai", null)
+            .show()
+    }
+
+    private fun chooseNeoBios() {
+        val found = store.neoBiosFound()
+        dialog()
+            .setTitle(if (found) "BIOS Neo Geo (neogeo.zip ditemukan)" else "BIOS Neo Geo (neogeo.zip TIDAK ditemukan)")
+            .setSingleChoiceItems(Store.neoModes.map { it.second }.toTypedArray(), store.neoMode) { d, which ->
+                store.neoMode = which
+                d.dismiss()
+                if (!found) toast("Taruh neogeo.zip di folder ROM atau system")
+                else if (which == 1) toast("UNIBIOS ada di neogeo.zip versi baru. Kalau gagal, lihat catatan error")
+                showSettings()
+            }
+            .setNegativeButton("Tutup") { _, _ -> showSettings() }
             .show()
     }
 
