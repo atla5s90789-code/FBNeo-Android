@@ -20,9 +20,9 @@ object MameLayout {
     }
 
     /** What an element looks like: a picture file or a flat colour (ARGB). */
-    class Element(val file: String?, val color: Int?)
+    class Look(val file: String?, val color: Int?)
 
-    class Item(val element: Element, val box: Box)
+    class Item(val element: Look, val box: Box)
 
     class View(val name: String, val screen: Box?, val items: List<Item>)
 
@@ -31,7 +31,7 @@ object MameLayout {
     /** What to paint: a canvas of [width] x [height] pixels, the pictures in order, and the screen opening. */
     class Plan(val width: Int, val height: Int, val items: List<Placed>, val screen: Box?)
 
-    class Placed(val element: Element, val box: Box)
+    class Placed(val element: Look, val box: Box)
 
     private fun Element.number(name: String): Float? = getAttribute(name).toFloatOrNull()
 
@@ -54,7 +54,7 @@ object MameLayout {
         // layouts are untrusted files: no external entities
         try { factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) } catch (e: Exception) { }
         val root = factory.newDocumentBuilder().parse(ByteArrayInputStream(xml.toByteArray())).documentElement
-        val elements = HashMap<String, Element>()
+        val elements = HashMap<String, Look>()
         val views = ArrayList<View>()
         val children = root.childNodes
         for (i in 0 until children.length) {
@@ -65,8 +65,8 @@ object MameLayout {
                     val rect = node.getElementsByTagName("rect").item(0) as? Element
                     when {
                         image != null && image.getAttribute("file").isNotEmpty() ->
-                            elements[node.getAttribute("name")] = Element(image.getAttribute("file"), null)
-                        rect != null -> elements[node.getAttribute("name")] = Element(null, color(rect) ?: -1)
+                            elements[node.getAttribute("name")] = Look(image.getAttribute("file"), null)
+                        rect != null -> elements[node.getAttribute("name")] = Look(null, color(rect) ?: -1)
                     }
                 }
                 "view" -> {
