@@ -83,6 +83,7 @@ JNI(void, setRewind)(JNIEnv*, jobject, jint megabytes, jint interval, jint maxPo
                     static_cast<size_t>(maxPoints));
 }
 
+JNI(jboolean, rewindTooBig)(JNIEnv*, jobject) { return host::rewindTooBig(); }
 JNI(void, markNow)(JNIEnv*, jobject) { host::markNow(); }
 JNI(jint, timelineSize)(JNIEnv*, jobject) { return static_cast<jint>(host::timelineSize()); }
 

@@ -38,6 +38,8 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
     private lateinit var memory: MemoryPanel
     private lateinit var speedButton: TextView
     private lateinit var vibrateButton: TextView
+    private lateinit var frameskipButton: TextView
+    private lateinit var cpuButton: TextView
     private lateinit var artBack: ImageView
     private lateinit var artFront: ImageView
     private var artwork: Artwork.Loaded? = null
@@ -339,16 +341,27 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
             vibration.tap(store.vibrateStrength)
             updateMenuTexts()
         }
-        pair(vibrateButton, button("Frameskip") {
-            store.frameskip = (store.frameskip + 1) % 4
-            val value = store.frameskip.toString()
-            emulation?.post { Native.setOption("fbneo-fixed-frameskip", value) }
-            toast("Frameskip: $value")
-        })
-        pair(button("Layar") {
+        pair(vibrateButton, button("Layar") {
             store.stretch = !store.stretch
             fitScreen()
-        }, button("Skin tombol") {
+        })
+        frameskipButton = button("") {
+            store.frameskip = (store.frameskip + 1) % (Store.AUTO_FRAMESKIP + 1)
+            val options = Store.frameskipOptions(store.frameskip)
+            emulation?.post { options.forEach { (k, v) -> Native.setOption(k, v) } }
+            updateMenuTexts()
+        }
+        cpuButton = button("") {
+            val key = "fbneo-cpu-speed-adjust"
+            val now = store.gameOptions(rom)[key] ?: "100%"
+            val next = Store.cpuSpeeds[(Store.cpuSpeeds.indexOf(now) + 1) % Store.cpuSpeeds.size]
+            store.setGameOption(rom, key, next)
+            emulation?.post { Native.setOption(key, next) }
+            updateMenuTexts()
+            toast("Kecepatan CPU $next: lebih ringan, tapi game bisa terasa lebih pelan di dalam")
+        }
+        pair(frameskipButton, cpuButton)
+        pair(button("Skin tombol") {
             store.padSkin = PadSkin.values()[(store.padSkin.ordinal + 1) % PadSkin.values().size]
             controls.invalidate()
             toast("Skin tombol: ${store.padSkin.title}")
@@ -357,6 +370,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
             emulation?.post { Native.reset() }
             closeMenu()
         }, button("Keluar") { finish() })
+        
         pair(button("Artwork") { menu.visibility = View.GONE; artworkMenu(); updatePause() },
             button("Pengaturan game") { gameSettings() })
         return ScrollView(this).apply {
@@ -370,6 +384,8 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
     private fun updateMenuTexts() {
         speedButton.text = "Percepat: ${chosenSpeed}x"
         vibrateButton.text = "Getar: ${Vibration.names[store.vibrateStrength]}"
+        frameskipButton.text = "Frameskip: ${Store.frameskipName(store.frameskip)}"
+        cpuButton.text = "CPU: ${store.gameOptions(rom)["fbneo-cpu-speed-adjust"] ?: "100%"}"
     }
 
     private fun openMenu() {
@@ -390,7 +406,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
     // ---- the game's own settings (DIP switches, region, difficulty, Neo Geo mode ...) ----
 
     /** Options handled elsewhere in the app. */
-    private val ownOptions = setOf("fbneo-fixed-frameskip", "fbneo-sample-interpolation", "fbneo-fm-interpolation")
+    private val ownOptions = setOf("fbneo-fixed-frameskip", "fbneo-frameskip-type", "fbneo-frameskip-manual-threshold", "fbneo-sample-interpolation", "fbneo-fm-interpolation")
 
     private fun gameSettings() {
         val thread = emulation
@@ -515,6 +531,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         val thread = emulation ?: return
         thread.post {
             Native.markNow()
+            val tooBig = Native.rewindTooBig()
             val moments = (0 until Native.timelineSize()).mapNotNull { i ->
                 val info = Native.timelineInfo(i) ?: return@mapNotNull null
                 val pixels = Native.timelinePixels(i) ?: return@mapNotNull null
@@ -524,7 +541,8 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
             runOnUiThread {
                 loadingTimeline = false
                 if (moments.size < 2 || isFinishing) {
-                    toast("Belum ada rekaman. Main dulu sebentar.")
+                    toast(if (tooBig) "Rewind dimatikan untuk game ini: datanya terlalu besar dan bikin game lambat"
+                        else "Belum ada rekaman. Main dulu sebentar.")
                     overlayClosed()
                 } else {
                     timeline.open(moments)

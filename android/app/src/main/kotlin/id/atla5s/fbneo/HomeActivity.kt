@@ -613,7 +613,7 @@ class HomeActivity : Activity(), SurfaceHolder.Callback, PreviewPlayer.Listener 
             "Orientasi layar: ${orientations[store.orientation]}",
             "Preview dingdong: " + onOff(store.preview),
             "Suara preview: " + onOff(store.previewSound),
-            "Frameskip: " + if (store.frameskip == 0) "mati" else store.frameskip.toString(),
+            "Frameskip: " + Store.frameskipName(store.frameskip),
             "Mode hemat HP (audio lebih ringan): " + onOff(store.lightMode),
             "Ukuran layar game: " + if (store.stretch) "penuh" else "rasio asli",
             "Kejelasan tombol sentuh: ${store.buttonOpacity}%",
@@ -639,7 +639,7 @@ class HomeActivity : Activity(), SurfaceHolder.Callback, PreviewPlayer.Listener 
                         store.previewBlocked = emptySet()  // gives blocked games another chance
                     }
                     5 -> store.previewSound = !store.previewSound
-                    6 -> store.frameskip = (store.frameskip + 1) % 4
+                    6 -> store.frameskip = (store.frameskip + 1) % (Store.AUTO_FRAMESKIP + 1)
                     7 -> store.lightMode = !store.lightMode
                     8 -> store.stretch = !store.stretch
                     9 -> store.buttonOpacity = if (store.buttonOpacity >= 100) 20 else store.buttonOpacity + 20

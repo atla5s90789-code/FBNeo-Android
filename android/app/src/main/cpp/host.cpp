@@ -1,5 +1,6 @@
 #include "host.h"
 
+#include <chrono>
 #include <dlfcn.h>
 
 #include <algorithm>
@@ -45,6 +46,9 @@ struct Core {
 } core;
 
 std::string systemDirectory, saveDirectory, message;
+retro_audio_buffer_status_callback_t statusCallback = nullptr;
+double busyMicros = 0;  // smoothed time one frame takes to emulate
+bool stateTooBig = false;
 std::map<std::string, std::string> overrides;  // chosen by the app
 std::map<std::string, std::string> variables;  // declared by the core, current value
 bool variablesChanged = false;
@@ -158,6 +162,10 @@ bool environment(unsigned cmd, void* data) {
             v->value = found == variables.end() ? nullptr : found->second.c_str();
             return v->value != nullptr;
         }
+        case RETRO_ENVIRONMENT_SET_AUDIO_BUFFER_STATUS_CALLBACK:
+            // the core wants to be told when we are running late, so it can skip drawing
+            statusCallback = data ? static_cast<const retro_audio_buffer_status_callback*>(data)->callback : nullptr;
+            return true;
         case RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE:
             *static_cast<bool*>(data) = variablesChanged;
             variablesChanged = false;
@@ -411,7 +419,15 @@ void runFrame() {
     if (!gameLoaded) return;
     samples.clear();
     applyFreezes();
+    if (statusCallback) {
+        // "late" when emulating a frame takes most of the time a frame lasts
+        const double budget = 1e6 / (avInfo.timing.fps > 1 ? avInfo.timing.fps : 60.0);
+        statusCallback(true, 50, busyMicros > budget * 0.8);
+    }
+    const auto began = std::chrono::steady_clock::now();
     core.retro_run();
+    const double took = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - began).count();
+    busyMicros = busyMicros * 0.9 + took * 0.1;
     ++frameNumber;
     if (rewindInterval && ++sinceSnapshot >= rewindInterval) {
         sinceSnapshot = 0;
@@ -419,7 +435,15 @@ void runFrame() {
     }
 }
 
+bool rewindTooBig() { return stateTooBig; }
+
 void setRewind(size_t budget, int interval, size_t maxPoints) {
+    stateTooBig = false;
+    // heavy systems have huge states: copying one twice a second would slow the game down
+    if (budget && gameLoaded && core.retro_serialize_size() > budget / 4) {
+        stateTooBig = true;
+        budget = 0;
+    }
     history.setBudget(budget, maxPoints);
     while (points.size() > history.states()) points.pop_front();
     rewindInterval = budget && interval > 0 ? interval : 0;

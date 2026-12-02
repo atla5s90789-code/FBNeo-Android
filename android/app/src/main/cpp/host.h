@@ -49,6 +49,8 @@ void setFreezes(const std::vector<memsearch::Freeze>& values);  // rewritten eve
 
 // Rewind timeline: every `interval` frames a point with a picture is stored, at most
 // `maxPoints` of them and `budget` bytes of state data. budget 0 turns it off.
+/** True when rewind was switched off because the game's state is too large. */
+bool rewindTooBig();
 void setRewind(size_t budget, int interval, size_t maxPoints);
 void markNow();                            // adds a point for this very moment
 size_t timelineSize();                     // point 0 is the oldest

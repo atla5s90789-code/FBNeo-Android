@@ -21,7 +21,7 @@ class Store(private val context: Context) {
         set(value) = prefs.edit().putString("romDir", value.path).apply()
 
     var frameskip: Int
-        get() = prefs.getInt("frameskip", 0)
+        get() = prefs.getInt("frameskip", AUTO_FRAMESKIP).coerceIn(0, AUTO_FRAMESKIP)
         set(value) = prefs.edit().putInt("frameskip", value).apply()
 
     var lightMode: Boolean
@@ -134,8 +134,8 @@ class Store(private val context: Context) {
     }
 
     fun coreOptions(): Map<String, String> {
-        val options = linkedMapOf("fbneo-fixed-frameskip" to frameskip.toString(),
-            "fbneo-neogeo-mode" to neoModes[neoMode].first)
+        val options = linkedMapOf("fbneo-neogeo-mode" to neoModes[neoMode].first)
+        options.putAll(frameskipOptions(frameskip))
         if (lightMode) {
             options["fbneo-sample-interpolation"] = "disabled"
             options["fbneo-fm-interpolation"] = "disabled"
@@ -144,6 +144,18 @@ class Store(private val context: Context) {
     }
 
     companion object {
+        /** frameskip 0..3 is fixed (skip N of N+1 frames); this value skips only when the game runs late. */
+        const val AUTO_FRAMESKIP = 4
+
+        fun frameskipName(value: Int) = when (value) { 0 -> "mati"; AUTO_FRAMESKIP -> "otomatis"; else -> "$value" }
+
+        /** Core options for one frameskip setting. */
+        fun frameskipOptions(value: Int): Map<String, String> = linkedMapOf(
+            "fbneo-frameskip-type" to when (value) { 0 -> "disabled"; AUTO_FRAMESKIP -> "Auto"; else -> "Fixed" },
+            "fbneo-fixed-frameskip" to (if (value in 1..3) value else 0).toString())
+
+        val cpuSpeeds = listOf("100%", "90%", "80%", "70%", "60%", "50%")
+
         /** Core option value and the name shown. UNIBIOS has a cheat menu of its own. */
         val neoModes = listOf(
             "DIPSWITCH" to "Ikut pengaturan game (bawaan)",

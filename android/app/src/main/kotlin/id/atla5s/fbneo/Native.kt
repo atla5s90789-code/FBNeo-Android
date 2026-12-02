@@ -20,6 +20,7 @@ object Native {
 
     external fun setRewind(megabytes: Int, interval: Int, maxPoints: Int)
     external fun markNow()
+    external fun rewindTooBig(): Boolean
     external fun timelineSize(): Int
     /** width, height, frames before the newest point */
     external fun timelineInfo(index: Int): IntArray?
