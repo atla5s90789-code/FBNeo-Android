@@ -282,6 +282,39 @@ tap "Cari memori"
 see "RAM game"
 shot 27-portrait-memory
 
+echo "== artwork: frame with an opening, and a plain background"
+python3 - <<'PY'
+from PIL import Image, ImageDraw
+im = Image.new("RGBA", (1280, 720), (30, 30, 120, 255))
+d = ImageDraw.Draw(im)
+d.rectangle([20, 20, 1259, 699], outline=(255, 200, 0, 255), width=12)
+d.rectangle([320, 60, 960, 660], fill=(0, 0, 0, 0))   # opening, 640 x 600
+im.save("frame.png")
+bg = Image.new("RGB", (1280, 720), (10, 90, 40))
+ImageDraw.Draw(bg).ellipse([100, 100, 1180, 620], outline=(255, 255, 255), width=10)
+bg.save("plain.png")
+PY
+stop
+adb shell mkdir -p /sdcard/Fbneo/artwork
+adb push frame.png /sdcard/Fbneo/artwork/mslug.png > /dev/null
+prefs 1 0 0
+game mslug
+sleep 8
+shot 28-artwork-frame
+stop
+adb push plain.png /sdcard/Fbneo/artwork/mslug.png > /dev/null
+game mslug
+sleep 8
+shot 29-artwork-background
+adb shell input keyevent BACK
+sleep 1.5
+tap "Artwork"
+see "Cara membuat gambar bingkai"
+shot 30-artwork-menu
+adb shell input keyevent BACK
+sleep 1
+adb shell rm -rf /sdcard/Fbneo/artwork
+
 echo "== portrait, other skins"
 stop
 prefs 2 1 2

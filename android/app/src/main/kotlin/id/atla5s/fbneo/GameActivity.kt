@@ -38,6 +38,9 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
     private lateinit var memory: MemoryPanel
     private lateinit var speedButton: TextView
     private lateinit var vibrateButton: TextView
+    private lateinit var artBack: ImageView
+    private lateinit var artFront: ImageView
+    private var artwork: Artwork.Loaded? = null
     private var emulation: EmuThread? = null
     private var aspect = 4f / 3f
     private var started = false
@@ -71,9 +74,13 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         memory = MemoryPanel(this, store.cheatFile(rom), { emulation }, ::overlayClosed, ::showDialog)
         menu = buildMenu()
         editBar = buildEditBar()
+        artBack = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; visibility = View.GONE }
+        artFront = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_CENTER; visibility = View.GONE }
         root = FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
+            addView(artBack, FrameLayout.LayoutParams(-1, -1))
             addView(screen, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
+            addView(artFront, FrameLayout.LayoutParams(-1, -1))
             addView(controls, FrameLayout.LayoutParams(-1, -1))
             addView(timeline.shade, FrameLayout.LayoutParams(-1, -1))
             addView(timeline.preview, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
@@ -83,6 +90,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
             addView(memory.view, FrameLayout.LayoutParams(-1, -1, Gravity.START))
             addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob ->
                 if (r - l != or - ol || b - t != ob - ot) post {
+                    applyArtwork()
                     fitScreen()
                     editBar.translationX = 0f
                     editBar.translationY = 0f
@@ -152,16 +160,146 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         if (!store.stretch) {
             if (width > room * aspect) w = (room * aspect).toInt() else h = (width / aspect).toInt()
         }
-        val gravity = if (portrait) Gravity.TOP or Gravity.CENTER_HORIZONTAL else Gravity.CENTER
-        screen.layoutParams = FrameLayout.LayoutParams(w, h, gravity)
+        var gravity = if (portrait) Gravity.TOP or Gravity.CENTER_HORIZONTAL else Gravity.CENTER
+        var gameParams = FrameLayout.LayoutParams(w, h, gravity)
+        if (store.showArtwork && artwork != null) {
+            val hole = artwork?.hole
+            val picture = artwork?.picture
+            if (hole != null && picture != null) {
+                // a frame: the game goes into its opening
+                val scale = minOf(width / picture.width.toFloat(), height / picture.height.toFloat())
+                val offsetX = (width - picture.width * scale) / 2
+                val offsetY = (height - picture.height * scale) / 2
+                val left = offsetX + hole.left * picture.width * scale
+                val top = offsetY + hole.top * picture.height * scale
+                val openW = (hole.right - hole.left) * picture.width * scale
+                val openH = (hole.bottom - hole.top) * picture.height * scale
+                var gw = openW
+                var gh = openH
+                if (!store.stretch) {
+                    if (openW > openH * aspect) gw = openH * aspect else gh = openW / aspect
+                }
+                gravity = Gravity.TOP or Gravity.START
+                gameParams = FrameLayout.LayoutParams(gw.toInt().coerceAtLeast(1), gh.toInt().coerceAtLeast(1), gravity).apply {
+                    leftMargin = (left + (openW - gw) / 2).toInt()
+                    topMargin = (top + (openH - gh) / 2).toInt()
+                }
+                w = gameParams.width
+                h = gameParams.height
+            }
+        }
+        screen.layoutParams = gameParams
         // the rewind preview covers the game picture; in landscape it makes room for the strip
-        timeline.preview.layoutParams = if (portrait) FrameLayout.LayoutParams(w, h, gravity) else {
+        timeline.preview.layoutParams = if (portrait || artwork?.hole != null) FrameLayout.LayoutParams(w, h, gravity).apply {
+            leftMargin = gameParams.leftMargin
+            topMargin = gameParams.topMargin
+        } else {
             val small = (height - dp(180)).coerceAtLeast(height / 3)
             FrameLayout.LayoutParams((small * aspect).toInt().coerceAtMost(width), small,
                 Gravity.TOP or Gravity.CENTER_HORIZONTAL)
         }
         // on the left in landscape: the navigation bar that comes with the keyboard is on the right
         memory.view.layoutParams = FrameLayout.LayoutParams(if (portrait) -1 else dp(400).coerceAtMost(width), -1, Gravity.START)
+    }
+
+    // ---- artwork ----
+
+    /** Picks the picture for the current orientation and applies it. Cheap when nothing changed. */
+    private fun applyArtwork() {
+        val portrait = root.height > root.width
+        val file = if (store.showArtwork)
+            Artwork.candidates(store.artwork, rom.nameWithoutExtension, portrait).firstOrNull { it.isFile } else null
+        val key = file?.let { "${it.path}:${it.lastModified()}" }
+        if (key != artwork?.key) {
+            artwork = file?.let { Artwork.load(it) }
+        }
+        val current = artwork
+        artBack.visibility = View.GONE
+        artFront.visibility = View.GONE
+        if (current != null) {
+            val view = if (current.hole != null) artFront else artBack
+            view.setImageBitmap(current.picture)
+            view.visibility = View.VISIBLE
+        }
+    }
+
+    private fun artworkMenu() {
+        val portrait = root.height > root.width
+        val here = if (portrait) "potret" else "lanskap"
+        val actions = arrayOf(
+            "Pilih gambar untuk game ini ($here)",
+            "Pilih gambar untuk semua game ($here)",
+            "Hapus gambar game ini ($here)",
+            "Artwork: " + if (store.showArtwork) "aktif (ketuk untuk mematikan)" else "mati (ketuk untuk menyalakan)",
+            "Cara membuat gambar bingkai",
+        )
+        showDialog(dialog().setTitle("Artwork")
+            .setItems(actions) { _, i ->
+                when (i) {
+                    0 -> pickArtwork(false)
+                    1 -> pickArtwork(true)
+                    2 -> {
+                        val gone = Artwork.target(store.artwork, rom.nameWithoutExtension, portrait).delete()
+                        applyArtwork(); fitScreen()
+                        toast(if (gone) "Gambar game ini dihapus" else "Tidak ada gambar khusus untuk game ini")
+                    }
+                    3 -> {
+                        store.showArtwork = !store.showArtwork
+                        applyArtwork(); fitScreen()
+                    }
+                    4 -> showDialog(dialog().setTitle("Gambar bingkai")
+                        .setMessage("Gambar dengan bagian tengah TRANSPARAN (PNG) dianggap bingkai: game ditaruh di dalam lubangnya.\n\n" +
+                            "Gambar biasa (tanpa lubang) menjadi latar di belakang game.\n\n" +
+                            "Bisa juga taruh file langsung di folder Fbneo/artwork:\n" +
+                            "namagame.png, namagame_potret.png, default.png, default_potret.png")
+                        .setPositiveButton("Mengerti", null).create())
+                }
+            }
+            .setNegativeButton("Tutup", null)
+            .create())
+    }
+
+    private var pickForAll = false
+
+    private fun pickArtwork(forAll: Boolean) {
+        pickForAll = forAll
+        val intent = android.content.Intent(android.content.Intent.ACTION_GET_CONTENT).setType("image/*")
+        try {
+            startActivityForResult(intent, PICK_ARTWORK)
+        } catch (e: android.content.ActivityNotFoundException) {
+            toast("Tidak ada aplikasi galeri")
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(request: Int, result: Int, data: android.content.Intent?) {
+        super.onActivityResult(request, result, data)
+        val uri = data?.data
+        if (request != PICK_ARTWORK || result != RESULT_OK || uri == null) return
+        try {
+            val portrait = root.height > root.width
+            val picture = contentResolver.openInputStream(uri)?.use { input ->
+                val bytes = input.readBytes()
+                val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                var sample = 1
+                while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 1920) sample *= 2
+                android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size,
+                    android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
+            }
+            if (picture == null) return toast("Gambar tidak bisa dibaca")
+            store.artwork.mkdirs()
+            val target = Artwork.target(store.artwork, if (pickForAll) null else rom.nameWithoutExtension, portrait)
+            target.outputStream().use { picture.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+            store.showArtwork = true
+            applyArtwork(); fitScreen()
+            toast(if (Artwork.findHole(picture.width, picture.height) { x, y -> picture.getPixel(x, y) ushr 24 } != null &&
+                picture.hasAlpha()) "Dipakai sebagai bingkai" else "Dipakai sebagai latar")
+        } catch (e: java.io.IOException) {
+            toast("Gambar tidak bisa disimpan")
+        } catch (e: SecurityException) {
+            toast("Gambar tidak bisa dibuka")
+        }
     }
 
     // ---- menu ----
@@ -219,8 +357,8 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
             emulation?.post { Native.reset() }
             closeMenu()
         }, button("Keluar") { finish() })
-        list.addView(button("Pengaturan game (DIP, region, mode)") { gameSettings() },
-            LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) })
+        pair(button("Artwork") { menu.visibility = View.GONE; artworkMenu(); updatePause() },
+            button("Pengaturan game") { gameSettings() })
         return ScrollView(this).apply {
             setBackgroundColor(Color.argb(235, 14, 17, 30))
             isClickable = true
@@ -619,5 +757,6 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
 
     companion object {
         const val ROM = "rom"
+        const val PICK_ARTWORK = 21
     }
 }

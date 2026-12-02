@@ -44,3 +44,35 @@ class FeatureTest {
         assertEquals(listOf("dino"), Games.arrange(games, emptySet(), "dino").map { it.id })
     }
 }
+
+class ArtworkTest {
+    private fun frame(w: Int, h: Int, l: Int, t: Int, r: Int, b: Int) =
+        { x: Int, y: Int -> if (x in l until r && y in t until b) 0 else 255 }
+
+    @Test fun findsTheOpeningOfAFrame() {
+        val hole = Artwork.findHole(1000, 500, frame(1000, 500, 200, 50, 800, 450))!!
+        assertEquals(0.2f, hole.left, 0.001f)
+        assertEquals(0.8f, hole.right, 0.001f)
+        assertEquals(0.1f, hole.top, 0.001f)
+        assertEquals(0.9f, hole.bottom, 0.001f)
+    }
+
+    @Test fun solidPicturesAndSpecksHaveNoOpening() {
+        assertNull(Artwork.findHole(1000, 500) { _, _ -> 255 })
+        assertNull(Artwork.findHole(1000, 500, frame(1000, 500, 495, 245, 505, 255)))
+    }
+
+    @Test fun wholeyTransparentPictureCountsAsOneBigOpening() {
+        val hole = Artwork.findHole(100, 100) { _, _ -> 0 }!!
+        assertEquals(0f, hole.left, 0f)
+        assertEquals(1f, hole.right, 0f)
+    }
+
+    @Test fun fileOrder() {
+        val names = Artwork.candidates(File("a"), "sf2", true).map { it.name }
+        assertEquals("sf2_potret.png", names.first())
+        assertEquals(true, names.indexOf("default_potret.png") < names.indexOf("sf2.png"))
+        assertEquals(listOf("sf2.png", "sf2.jpg", "sf2.webp", "default.png"), Artwork.candidates(File("a"), "sf2", false).map { it.name }.take(4))
+        assertEquals("a/default_potret.png", Artwork.target(File("a"), null, true).path)
+    }
+}

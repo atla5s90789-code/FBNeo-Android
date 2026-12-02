@@ -14,6 +14,7 @@ class Store(private val context: Context) {
     val saves = File(base, "saves")
     val states = File(base, "states")
     val covers = File(base, "covers")
+    val artwork = File(base, "artwork")
 
     var romDir: File
         get() = File(prefs.getString("romDir", null) ?: File(base, "roms").path)
@@ -40,6 +41,10 @@ class Store(private val context: Context) {
     var vibrateStrength: Int
         get() = prefs.getInt("vibrateStrength", if (prefs.getBoolean("vibrate", true)) 2 else 0).coerceIn(0, 3)
         set(value) = prefs.edit().putInt("vibrateStrength", value).apply()
+
+    var showArtwork: Boolean
+        get() = prefs.getBoolean("showArtwork", true)
+        set(value) = prefs.edit().putBoolean("showArtwork", value).apply()
 
     var rewind: Boolean
         get() = prefs.getBoolean("rewind", true)
@@ -104,7 +109,7 @@ class Store(private val context: Context) {
         set(value) = prefs.edit().putString("lastGame", value).apply()
 
     fun createFolders() {
-        listOf(File(base, "roms"), system, saves, states, covers).forEach { it.mkdirs() }
+        listOf(File(base, "roms"), system, saves, states, covers, artwork).forEach { it.mkdirs() }
         // keeps save pictures out of the phone's gallery
         try { File(states, ".nomedia").createNewFile() } catch (e: java.io.IOException) { }
     }

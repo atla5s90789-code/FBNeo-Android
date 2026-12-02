@@ -621,6 +621,7 @@ class HomeActivity : Activity(), SurfaceHolder.Callback, PreviewPlayer.Listener 
             "Rewind: " + onOff(store.rewind),
             "Tawarkan lanjut otomatis: " + onOff(store.autoResume),
             "BIOS Neo Geo: ${Store.neoModes[store.neoMode].second}",
+            "Artwork di game: " + onOff(store.showArtwork),
         )
         dialog()
             .setTitle("Pengaturan")
@@ -652,6 +653,7 @@ class HomeActivity : Activity(), SurfaceHolder.Callback, PreviewPlayer.Listener 
                         chooseNeoBios()
                         return@setItems
                     }
+                    14 -> store.showArtwork = !store.showArtwork
                 }
                 applyLook()
                 showSettings()
