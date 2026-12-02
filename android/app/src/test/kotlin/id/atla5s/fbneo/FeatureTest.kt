@@ -76,3 +76,61 @@ class ArtworkTest {
         assertEquals("a/default_potret.png", Artwork.target(File("a"), null, true).path)
     }
 }
+
+class MameLayoutTest {
+    private val xml = """<!-- sengoku3.lay -->
+<mamelayout version="2">
+  <element name="neogeo"><image file="ng_marq.png" /></element>
+  <element name="mini"><image file="sengoku3.png" /></element>
+  <element name="bezel"><image file="neogeo_bezel.png" /></element>
+  <element name="cpo"><image file="neogeo_cpo.png" /></element>
+  <element name="digit" defstate="10"><led7seg><color red="1.0" green="0.3" blue="0.0" /></led7seg></element>
+  <view name="Upright_Artwork">
+    <screen index="0"><bounds x="580" y="735" width="2840" height="2130" /></screen>
+    <bezel element="bezel"><bounds x="0" y="0" width="4000" height="3600" /></bezel>
+    <marquee element="mini"><bounds x="3070" y="-1038" width="782" height="950" /></marquee>
+    <marquee element="neogeo"><bounds x="0" y="-1126" width="4000" height="1106" /></marquee>
+    <cpanel element="cpo"><bounds x="0" y="3600" width="4000" height="1504" /></cpanel>
+    <cpanel name="digit1" element="digit"><bounds x="712" y="3751" width="86" height="115" /></cpanel>
+  </view>
+  <view name="Marquee_Only">
+    <marquee element="mini"><bounds x="3070" y="-1038" width="782" height="950" /></marquee>
+  </view>
+</mamelayout>"""
+
+    @Test fun readsViewsAndSkipsDigits() {
+        val layout = MameLayout.parse(xml)
+        assertEquals(2, layout.views.size)
+        val view = MameLayout.mainView(layout)!!
+        assertEquals("Upright_Artwork", view.name)
+        assertEquals(4, view.items.size)  // the digit has no picture
+        assertEquals(2840f, view.screen!!.w, 0f)
+    }
+
+    @Test fun uprightPlanKeepsMarqueeAndPanel() {
+        val plan = MameLayout.plan(MameLayout.mainView(MameLayout.parse(xml))!!, true)!!
+        // 4000 wide, from -1126 to 5104 high
+        assertEquals(2048, plan.height)
+        assertEquals(Math.round(4000 * 2048f / 6230f), plan.width)
+        assertEquals(4, plan.items.size)
+        val screen = plan.screen!!
+        assert(screen.y > 0 && screen.bottom < plan.height)
+    }
+
+    @Test fun sidewaysPlanKeepsOnlyTheFrame() {
+        val plan = MameLayout.plan(MameLayout.mainView(MameLayout.parse(xml))!!, false)!!
+        assertEquals(1, plan.items.size)  // only the bezel
+        assertEquals(2048, plan.width)
+        assertEquals(Math.round(3600 * 2048f / 4000f), plan.height)
+    }
+
+    @Test fun noScreenMeansNoPlan() {
+        assertNull(MameLayout.mainView(MameLayout.parse("<mamelayout><view name=\"x\"/></mamelayout>")))
+    }
+
+    @Test fun doctypeIsRefused() {
+        var refused = false
+        try { MameLayout.parse("<!DOCTYPE a [<!ENTITY b SYSTEM \"file:///etc/passwd\">]><mamelayout/>") } catch (e: Exception) { refused = true }
+        assertEquals(true, refused)
+    }
+}

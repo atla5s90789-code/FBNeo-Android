@@ -206,8 +206,43 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
 
     // ---- artwork ----
 
+    private var converting = false
+
+    /** A MAME pack (zip) in the artwork folder is converted once, in the background. */
+    private fun convertPackIfNeeded(): Boolean {
+        if (converting || !store.showArtwork) return converting
+        val name = rom.nameWithoutExtension
+        val pack = Artwork.packFor(store.artwork, name) ?: return false
+        if (!Artwork.needsImport(store.artwork, name, pack)) return false
+        converting = true
+        toast("Menyiapkan artwork…")
+        Thread {
+            val problem = try {
+                pack.inputStream().use { Artwork.importPack(it, store.artwork, name) }
+            } catch (e: Exception) {
+                "Paket artwork rusak"
+            } catch (e: OutOfMemoryError) {
+                "Memori tidak cukup untuk artwork ini"
+            }
+            runOnUiThread {
+                converting = false
+                if (problem != null) {
+                    // do not try again at every layout change
+                    try { pack.setLastModified(0) } catch (e: SecurityException) { }
+                    File(store.artwork, "$name.png").let { if (!it.isFile) try { it.createNewFile() } catch (e: java.io.IOException) { } }
+                    toast(problem)
+                } else if (!isFinishing) {
+                    applyArtwork()
+                    fitScreen()
+                }
+            }
+        }.start()
+        return true
+    }
+
     /** Picks the picture for the current orientation and applies it. Cheap when nothing changed. */
     private fun applyArtwork() {
+        if (convertPackIfNeeded()) return
         val portrait = root.height > root.width
         val file = if (store.showArtwork)
             Artwork.candidates(store.artwork, rom.nameWithoutExtension, portrait).firstOrNull { it.isFile } else null
@@ -233,6 +268,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
             "Pilih gambar untuk semua game ($here)",
             "Hapus gambar game ini ($here)",
             "Artwork: " + if (store.showArtwork) "aktif (ketuk untuk mematikan)" else "mati (ketuk untuk menyalakan)",
+            "Impor paket artwork MAME (.zip) untuk game ini",
             "Cara membuat gambar bingkai",
         )
         showDialog(dialog().setTitle("Artwork")
@@ -249,11 +285,14 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
                         store.showArtwork = !store.showArtwork
                         applyArtwork(); fitScreen()
                     }
-                    4 -> showDialog(dialog().setTitle("Gambar bingkai")
+                    4 -> pickPack()
+                    5 -> showDialog(dialog().setTitle("Gambar bingkai")
                         .setMessage("Gambar dengan bagian tengah TRANSPARAN (PNG) dianggap bingkai: game ditaruh di dalam lubangnya.\n\n" +
                             "Gambar biasa (tanpa lubang) menjadi latar di belakang game.\n\n" +
                             "Bisa juga taruh file langsung di folder Fbneo/artwork:\n" +
-                            "namagame.png, namagame_potret.png, default.png, default_potret.png")
+                            "namagame.png, namagame_potret.png, default.png, default_potret.png\n\n" +
+                            "Paket artwork MAME (zip dengan default.lay) cukup ditaruh di folder itu dengan nama game, " +
+                            "misalnya sengoku3.zip. Aplikasi menyusunnya sendiri untuk layar tegak dan mendatar.")
                         .setPositiveButton("Mengerti", null).create())
                 }
             }
@@ -262,6 +301,39 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
     }
 
     private var pickForAll = false
+
+    private fun pickPack() {
+        val intent = android.content.Intent(android.content.Intent.ACTION_GET_CONTENT).setType("*/*")
+        try {
+            startActivityForResult(intent, PICK_PACK)
+        } catch (e: android.content.ActivityNotFoundException) {
+            toast("Tidak ada aplikasi pemilih file")
+        }
+    }
+
+    private fun importPack(uri: android.net.Uri) {
+        val name = rom.nameWithoutExtension
+        toast("Menyiapkan artwork…")
+        Thread {
+            val problem = try {
+                contentResolver.openInputStream(uri)?.use { Artwork.importPack(it, store.artwork, name) }
+                    ?: "File tidak bisa dibuka"
+            } catch (e: Exception) {
+                "Paket artwork rusak"
+            } catch (e: OutOfMemoryError) {
+                "Memori tidak cukup untuk artwork ini"
+            }
+            runOnUiThread {
+                if (problem != null) toast(problem)
+                else if (!isFinishing) {
+                    store.showArtwork = true
+                    applyArtwork()
+                    fitScreen()
+                    toast("Artwork terpasang")
+                }
+            }
+        }.start()
+    }
 
     private fun pickArtwork(forAll: Boolean) {
         pickForAll = forAll
@@ -277,6 +349,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
     override fun onActivityResult(request: Int, result: Int, data: android.content.Intent?) {
         super.onActivityResult(request, result, data)
         val uri = data?.data
+        if (request == PICK_PACK && result == RESULT_OK && uri != null) return importPack(uri)
         if (request != PICK_ARTWORK || result != RESULT_OK || uri == null) return
         try {
             val portrait = root.height > root.width
@@ -774,5 +847,6 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
     companion object {
         const val ROM = "rom"
         const val PICK_ARTWORK = 21
+        const val PICK_PACK = 22
     }
 }

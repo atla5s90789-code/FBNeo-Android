@@ -317,6 +317,45 @@ adb shell input keyevent BACK
 sleep 1
 adb shell rm -rf /sdcard/Fbneo/artwork
 
+echo "== artwork: a MAME pack is converted by itself"
+python3 - <<'PY'
+import zipfile
+from PIL import Image, ImageDraw
+def png(name, size, colour):
+    im = Image.new("RGBA", size, colour); ImageDraw.Draw(im).rectangle([4, 4, size[0] - 5, size[1] - 5], outline=(255, 255, 255, 255), width=6); im.save(name)
+png("p_bezel.png", (400, 360), (60, 20, 90, 255)); png("p_marq.png", (400, 110), (150, 40, 40, 255)); png("p_cp.png", (400, 150), (30, 90, 150, 255))
+lay = """<mamelayout version="2">
+<element name="bezel"><image file="p_bezel.png"/></element>
+<element name="marq"><image file="p_marq.png"/></element>
+<element name="cp"><image file="p_cp.png"/></element>
+<view name="Upright_Artwork">
+ <screen index="0"><bounds x="58" y="73" width="284" height="213"/></screen>
+ <bezel element="bezel"><bounds x="0" y="0" width="400" height="360"/></bezel>
+ <marquee element="marq"><bounds x="0" y="-112" width="400" height="110"/></marquee>
+ <cpanel element="cp"><bounds x="0" y="360" width="400" height="150"/></cpanel>
+</view></mamelayout>"""
+with zipfile.ZipFile("pack.zip", "w") as z:
+    z.writestr("default.lay", lay)
+    for n in ("p_bezel.png", "p_marq.png", "p_cp.png"): z.write(n)
+PY
+stop
+adb shell rm -rf /sdcard/Fbneo/artwork /sdcard/Fbneo/states/mslug.auto.state /sdcard/Fbneo/states/mslug.auto.state.png
+adb shell mkdir -p /sdcard/Fbneo/artwork
+adb push pack.zip /sdcard/Fbneo/artwork/mslug_1.zip > /dev/null
+prefs 1 0 0
+game mslug
+sleep 12
+has /sdcard/Fbneo/artwork/mslug.png
+has /sdcard/Fbneo/artwork/mslug_potret.png
+shot 31-mame-pack-landscape
+stop
+prefs 2 0 0
+adb shell rm -f /sdcard/Fbneo/states/mslug.auto.state /sdcard/Fbneo/states/mslug.auto.state.png
+game mslug
+sleep 8
+shot 32-mame-pack-portrait
+adb shell rm -rf /sdcard/Fbneo/artwork
+
 echo "== portrait, other skins"
 stop
 prefs 2 1 2
