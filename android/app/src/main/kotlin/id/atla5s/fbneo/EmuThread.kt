@@ -8,8 +8,8 @@ import kotlin.math.roundToInt
 class EmuThread(
     private val corePath: String, private val romPath: String, private val systemDir: String,
     private val saveDir: String, private val options: Map<String, String>, private val rewind: Boolean,
-    private val onStarted: () -> Unit, private val onAspect: (Float) -> Unit,
     private val smoothSound: Boolean, private val bufferFrames: Int,
+    private val onStarted: () -> Unit, private val onAspect: (Float) -> Unit,
     private val onError: (String, String) -> Unit,
 ) : Thread("fbneo-emulation") {
     @Volatile var paused = false
