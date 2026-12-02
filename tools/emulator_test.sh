@@ -258,7 +258,8 @@ adb shell input keyevent 104
 sleep 2
 see "Main dari sini"
 shot 25-portrait-rewind
-tap "Batal"
+adb shell input keyevent BACK  # Back closes the rewind screen
+sleep 1.5
 adb shell input keyevent BACK
 sleep 1.5
 shot 26-portrait-menu
