@@ -169,9 +169,17 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
             val picture = artwork?.picture
             if (hole != null && picture != null) {
                 // a frame: the game goes into its opening
-                val scale = minOf(width / picture.width.toFloat(), height / picture.height.toFloat())
+                // upright phone: as wide as the screen and at the top, so the buttons stay clear of the game
+                val scale = if (portrait) width / picture.width.toFloat()
+                    else minOf(width / picture.width.toFloat(), height / picture.height.toFloat())
                 val offsetX = (width - picture.width * scale) / 2
-                val offsetY = (height - picture.height * scale) / 2
+                val offsetY = if (portrait) 0f else (height - picture.height * scale) / 2
+                if (portrait) {
+                    artFront.scaleType = ImageView.ScaleType.MATRIX
+                    artFront.imageMatrix = android.graphics.Matrix().apply { postScale(scale, scale) }
+                } else {
+                    artFront.scaleType = ImageView.ScaleType.FIT_CENTER
+                }
                 val left = offsetX + hole.left * picture.width * scale
                 val top = offsetY + hole.top * picture.height * scale
                 val openW = (hole.right - hole.left) * picture.width * scale
