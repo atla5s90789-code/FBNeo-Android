@@ -101,7 +101,18 @@ void logPrint(retro_log_level level, const char* fmt, ...) {
 }
 
 // Format: "Description; default|second|third"
+struct Declared { std::string key, description, values; };
+std::vector<Declared> declared;  // in the order the core listed them
+
 void declareVariable(const char* key, const char* spec) {
+    // remember what the player can choose; the core may list the same key again
+    const char* split = strstr(spec, "; ");
+    if (split) {
+        Declared entry{key, std::string(spec, split), split + 2};
+        bool known = false;
+        for (auto& d : declared) if (d.key == entry.key) { d = entry; known = true; }
+        if (!known) declared.push_back(entry);
+    }
     auto chosen = overrides.find(key);
     if (chosen != overrides.end()) {
         variables[key] = chosen->second;
@@ -488,6 +499,19 @@ float aspectRatio() {
 
 std::string lastMessage() { return message; }
 void setInput(uint16_t mask) { input.store(mask, std::memory_order_relaxed); }
+
+std::vector<std::string> optionList() {
+    std::vector<std::string> flat;
+    for (const auto& d : declared) {
+        auto chosen = overrides.find(d.key);
+        auto shown = variables.find(d.key);
+        flat.push_back(d.key);
+        flat.push_back(d.description);
+        flat.push_back(d.values);
+        flat.push_back(chosen != overrides.end() ? chosen->second : shown != variables.end() ? shown->second : "");
+    }
+    return flat;
+}
 
 void setOption(const std::string& key, const std::string& value) {
     overrides[key] = value;

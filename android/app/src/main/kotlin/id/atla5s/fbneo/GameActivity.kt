@@ -95,7 +95,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         val name = (if (BuildConfig.DEBUG) intent.getStringExtra("core") else null) ?: "fbneo_libretro_android"
         emulation = EmuThread(
             File(applicationInfo.nativeLibraryDir, "lib$name.so").path, rom.path,
-            store.system.path, store.saves.path, store.coreOptions(), store.rewind,
+            store.system.path, store.saves.path, store.coreOptions() + store.gameOptions(rom), store.rewind,
             onStarted = { runOnUiThread { gameStarted() } },
             onAspect = { value -> runOnUiThread { aspect = value; fitScreen() } },
             onError = { message, log -> runOnUiThread { fail(message, log) } },
@@ -219,6 +219,8 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
             emulation?.post { Native.reset() }
             closeMenu()
         }, button("Keluar") { finish() })
+        list.addView(button("Pengaturan game (DIP, region, mode)") { gameSettings() },
+            LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) })
         return ScrollView(this).apply {
             setBackgroundColor(Color.argb(235, 14, 17, 30))
             isClickable = true
@@ -245,6 +247,52 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
     private fun closeMenu() {
         menu.visibility = View.GONE
         overlayClosed()
+    }
+
+    // ---- the game's own settings (DIP switches, region, difficulty, Neo Geo mode ...) ----
+
+    /** Options handled elsewhere in the app. */
+    private val ownOptions = setOf("fbneo-fixed-frameskip", "fbneo-sample-interpolation", "fbneo-fm-interpolation")
+
+    private fun gameSettings() {
+        val thread = emulation
+        if (!started || thread == null) return
+        thread.post {
+            val flat = Native.options()
+            runOnUiThread {
+                val shown = (flat.indices step 4).map { flat.slice(it..it + 3) }.filter { it[0] !in ownOptions }
+                if (shown.isEmpty()) return@runOnUiThread toast("Core tidak punya pengaturan untuk game ini")
+                showOptions(shown)
+            }
+        }
+    }
+
+    private fun showOptions(shown: List<List<String>>) {
+        val items = shown.map { "${it[1].removePrefix("[Dipswitch] ")}: ${it[3]}" }.toTypedArray()
+        showDialog(dialog().setTitle("Pengaturan game")
+            .setItems(items) { _, i -> chooseOption(shown, i) }
+            .setNeutralButton("Reset game") { _, _ ->
+                emulation?.post { Native.reset() }
+                closeMenu()
+            }
+            .setNegativeButton("Tutup", null)
+            .create())
+    }
+
+    private fun chooseOption(shown: List<List<String>>, i: Int) {
+        val (key, name, values, current) = shown[i]
+        val choices = values.split('|')
+        showDialog(dialog().setTitle(name.removePrefix("[Dipswitch] "))
+            .setSingleChoiceItems(choices.toTypedArray(), choices.indexOf(current)) { d, which ->
+                val value = choices[which]
+                store.setGameOption(rom, key, value)
+                emulation?.post { Native.setOption(key, value) }
+                d.dismiss()
+                toast("Beberapa pilihan baru berlaku setelah Reset game")
+                gameSettings()
+            }
+            .setNegativeButton("Batal", null)
+            .create())
     }
 
     // ---- saves ----

@@ -191,6 +191,21 @@ tap "Tutup"
 sleep 2
 alive $PKG:game
 
+echo "== the game's own settings"
+adb shell input keyevent BACK
+sleep 1.5
+tap "Pengaturan game"
+see "Speed: 2"
+shot 19b-game-settings
+tap "Speed"
+tap "4"
+sleep 1
+see "Speed: 4"
+adb shell input keyevent BACK
+sleep 1
+adb shell input keyevent BACK
+sleep 1.5
+
 echo "== controller: L2 opens rewind, a button hides the touch controls"
 # (Android 7's "input" cannot name a source together with keyevent)
 adb shell input keyevent 96

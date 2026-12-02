@@ -135,6 +135,18 @@ JNI(jdouble, sampleRate)(JNIEnv*, jobject) { return host::sampleRate(); }
 JNI(jfloat, aspectRatio)(JNIEnv*, jobject) { return host::aspectRatio(); }
 JNI(void, setInput)(JNIEnv*, jobject, jint mask) { host::setInput(static_cast<uint16_t>(mask)); }
 
+JNI(jobjectArray, options)(JNIEnv* env, jobject) {
+    const auto flat = host::optionList();
+    jobjectArray out = env->NewObjectArray(static_cast<jsize>(flat.size()),
+                                           env->FindClass("java/lang/String"), nullptr);
+    for (size_t i = 0; i < flat.size(); ++i) {
+        jstring s = env->NewStringUTF(flat[i].c_str());
+        env->SetObjectArrayElement(out, static_cast<jsize>(i), s);
+        env->DeleteLocalRef(s);
+    }
+    return out;
+}
+
 JNI(void, setOption)(JNIEnv* env, jobject, jstring key, jstring value) {
     host::setOption(text(env, key), text(env, value));
 }

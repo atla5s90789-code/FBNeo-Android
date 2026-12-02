@@ -36,6 +36,8 @@ std::string lastMessage();           // last on-screen message sent by the core
 
 void setInput(uint16_t mask);        // bit n = RETRO_DEVICE_ID_JOYPAD_n
 void setOption(const std::string& key, const std::string& value);
+/** key, description, "a|b|c" and current value for every option the core declared. */
+std::vector<std::string> optionList();
 
 // Recent log lines and messages from the core, to explain why a game does not open.
 std::string log();

@@ -117,6 +117,17 @@ class Store(private val context: Context) {
     /** Where the core looks for neogeo.zip: the ROM folder and the system folder. */
     fun neoBiosFound() = listOf(romDir, system, File(system, "fbneo")).any { File(it, "neogeo.zip").isFile }
 
+    /** Core options the player changed for one game. */
+    fun gameOptions(rom: File): Map<String, String> =
+        prefs.getStringSet("opts.${rom.nameWithoutExtension}", emptySet()).orEmpty()
+            .mapNotNull { line -> line.split('=', limit = 2).takeIf { it.size == 2 }?.let { it[0] to it[1] } }
+            .toMap()
+
+    fun setGameOption(rom: File, key: String, value: String) {
+        val all = gameOptions(rom).toMutableMap().apply { put(key, value) }
+        prefs.edit().putStringSet("opts.${rom.nameWithoutExtension}", all.map { "${it.key}=${it.value}" }.toSet()).apply()
+    }
+
     fun coreOptions(): Map<String, String> {
         val options = linkedMapOf("fbneo-fixed-frameskip" to frameskip.toString(),
             "fbneo-neogeo-mode" to neoModes[neoMode].first)

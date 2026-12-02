@@ -15,6 +15,8 @@ object Native {
     external fun frameSize(): IntArray
     external fun framePixels(): ShortArray
     external fun coreLog(): String
+    /** key, description, values separated by |, current value; repeated for each option */
+    external fun options(): Array<String>
 
     external fun setRewind(megabytes: Int, interval: Int, maxPoints: Int)
     external fun markNow()
