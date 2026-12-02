@@ -609,6 +609,7 @@ class HomeActivity : Activity(), SurfaceHolder.Callback, PreviewPlayer.Listener 
         val items = arrayOf(
             "Skin aplikasi: ${Skins.get().name}",
             "Skin tombol: ${store.padSkin.title}",
+            "Label tombol: " + if (store.buttonLetters) "huruf (A B C)" else "angka (1 2 3)",
             "Gambar latar: " + if (hasBackground) "hapus gambar sendiri" else "pilih dari HP",
             "Orientasi layar: ${orientations[store.orientation]}",
             "Preview dingdong: " + onOff(store.preview),
@@ -622,6 +623,7 @@ class HomeActivity : Activity(), SurfaceHolder.Callback, PreviewPlayer.Listener 
             "Tawarkan lanjut otomatis: " + onOff(store.autoResume),
             "BIOS Neo Geo: ${Store.neoModes[store.neoMode].second}",
             "Artwork di game: " + onOff(store.showArtwork),
+            "Profil performa: ${Store.profiles[store.performance].name}",
         )
         dialog()
             .setTitle("Pengaturan")
@@ -629,36 +631,54 @@ class HomeActivity : Activity(), SurfaceHolder.Callback, PreviewPlayer.Listener 
                 when (index) {
                     0 -> store.uiSkin = (store.uiSkin + 1) % Skins.all.size
                     1 -> store.padSkin = PadSkin.values()[(store.padSkin.ordinal + 1) % PadSkin.values().size]
-                    2 -> if (hasBackground) store.backgroundImage.delete() else {
+                    2 -> store.buttonLetters = !store.buttonLetters
+                    3 -> if (hasBackground) store.backgroundImage.delete() else {
                         pickPicture(PICK_BACKGROUND)
                         return@setItems
                     }
-                    3 -> store.orientation = (store.orientation + 1) % orientations.size
-                    4 -> {
+                    4 -> store.orientation = (store.orientation + 1) % orientations.size
+                    5 -> {
                         store.preview = !store.preview
                         store.previewBlocked = emptySet()  // gives blocked games another chance
                     }
-                    5 -> store.previewSound = !store.previewSound
-                    6 -> store.frameskip = (store.frameskip + 1) % (Store.AUTO_FRAMESKIP + 1)
-                    7 -> store.lightMode = !store.lightMode
-                    8 -> store.stretch = !store.stretch
-                    9 -> store.buttonOpacity = if (store.buttonOpacity >= 100) 20 else store.buttonOpacity + 20
-                    10 -> {
+                    6 -> store.previewSound = !store.previewSound
+                    7 -> store.frameskip = (store.frameskip + 1) % (Store.AUTO_FRAMESKIP + 1)
+                    8 -> store.lightMode = !store.lightMode
+                    9 -> store.stretch = !store.stretch
+                    10 -> store.buttonOpacity = if (store.buttonOpacity >= 100) 20 else store.buttonOpacity + 20
+                    11 -> {
                         store.vibrateStrength = (store.vibrateStrength + 1) % Vibration.names.size
                         Vibration(this).tap(store.vibrateStrength)
                     }
-                    11 -> store.rewind = !store.rewind
-                    12 -> store.autoResume = !store.autoResume
-                    13 -> {
+                    12 -> store.rewind = !store.rewind
+                    13 -> store.autoResume = !store.autoResume
+                    14 -> {
                         chooseNeoBios()
                         return@setItems
                     }
-                    14 -> store.showArtwork = !store.showArtwork
+                    15 -> store.showArtwork = !store.showArtwork
+                    16 -> {
+                        chooseProfile()
+                        return@setItems
+                    }
                 }
                 applyLook()
                 showSettings()
             }
             .setPositiveButton("Selesai", null)
+            .show()
+    }
+
+    private fun chooseProfile() {
+        val names = Store.profiles.map { "${it.name}\n${it.about}" }.toTypedArray()
+        dialog().setTitle("Profil performa")
+            .setSingleChoiceItems(names, store.performance) { d, which ->
+                store.applyProfile(which)
+                d.dismiss()
+                toast("Profil ${Store.profiles[which].name}. Berlaku saat game dibuka lagi.")
+                showSettings()
+            }
+            .setNegativeButton("Tutup") { _, _ -> showSettings() }
             .show()
     }
 

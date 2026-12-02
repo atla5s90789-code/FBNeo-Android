@@ -33,6 +33,7 @@ class EmuThread(
 
     override fun run() {
         Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_DISPLAY)
+        Native.preferFastCores()
         val error = Native.load(corePath, romPath, systemDir, saveDir,
             options.keys.toTypedArray(), options.values.toTypedArray())
         if (error != null) {

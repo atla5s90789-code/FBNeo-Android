@@ -251,7 +251,7 @@ see "✕ sf2"
 see "sf2.zip   •   1 dari 1"
 shot 22-search
 tap "✕ sf2"
-down() { adb shell input swipe 960 800 960 250 300; sleep 1; adb shell input swipe 960 800 960 250 300; sleep 1.5; }
+down() { for n in 1 2 3; do adb shell input swipe 960 800 960 250 300; sleep 1; done; sleep 0.5; }
 tap "Pengaturan"
 down
 see "Getar tombol: sedang"

@@ -46,6 +46,25 @@ class Store(private val context: Context) {
         get() = prefs.getBoolean("showArtwork", true)
         set(value) = prefs.edit().putBoolean("showArtwork", value).apply()
 
+    /** Fire buttons labelled A B C ... instead of 1 2 3 ... */
+    var buttonLetters: Boolean
+        get() = prefs.getBoolean("buttonLetters", true)
+        set(value) = prefs.edit().putBoolean("buttonLetters", value).apply()
+
+    /** 0 quality, 1 balanced, 2 light, 3 lightest. */
+    var performance: Int
+        get() = prefs.getInt("performance", 1).coerceIn(0, profiles.lastIndex)
+        set(value) = prefs.edit().putInt("performance", value).apply()
+
+    /** Picks a profile and the settings that belong to it. */
+    fun applyProfile(index: Int) {
+        val p = profiles[index]
+        performance = index
+        frameskip = p.frameskip
+        lightMode = p.lightInterpolation
+        rewind = p.rewind
+    }
+
     var rewind: Boolean
         get() = prefs.getBoolean("rewind", true)
         set(value) = prefs.edit().putBoolean("rewind", value).apply()
@@ -136,10 +155,14 @@ class Store(private val context: Context) {
     fun coreOptions(): Map<String, String> {
         val options = linkedMapOf("fbneo-neogeo-mode" to neoModes[neoMode].first)
         options.putAll(frameskipOptions(frameskip))
+        val profile = profiles[performance]
         if (lightMode) {
             options["fbneo-sample-interpolation"] = "disabled"
             options["fbneo-fm-interpolation"] = "disabled"
         }
+        profile.fmInterpolation?.let { options["fbneo-fm-interpolation"] = it }
+        options["fbneo-cpu-speed-adjust"] = profile.cpu
+        options["fbneo-samplerate"] = profile.sampleRate
         return options
     }
 
@@ -154,7 +177,22 @@ class Store(private val context: Context) {
             "fbneo-frameskip-type" to when (value) { 0 -> "disabled"; AUTO_FRAMESKIP -> "Auto"; else -> "Fixed" },
             "fbneo-fixed-frameskip" to (if (value in 1..3) value else 0).toString())
 
-        val cpuSpeeds = listOf("100%", "90%", "80%", "70%", "60%", "50%")
+        class Profile(val name: String, val about: String, val frameskip: Int, val lightInterpolation: Boolean,
+                      val rewind: Boolean, val cpu: String, val sampleRate: String, val fmInterpolation: String?)
+
+        /** Like the quality presets of console emulators, for what a software emulator can trade away. */
+        val profiles = listOf(
+            Profile("Kualitas", "Semua frame digambar, suara terbaik. Untuk game ringan.",
+                0, false, true, "100%", "48000", null),
+            Profile("Seimbang", "Frame dilewati hanya saat game tertinggal. Bawaan.",
+                AUTO_FRAMESKIP, true, true, "100%", "48000", null),
+            Profile("Ringan", "Frame otomatis dilewati, CPU 80%, suara lebih sederhana.",
+                AUTO_FRAMESKIP, true, true, "80%", "44100", "disabled"),
+            Profile("Sangat ringan", "Gambar tiap 2 frame, CPU 65%, tanpa rewind. Untuk game paling berat.",
+                1, true, false, "65%", "44100", "disabled"),
+        )
+
+        val cpuSpeeds = listOf("100%", "90%", "80%", "70%", "60%", "50%")  // game menu steps
 
         /** Core option value and the name shown. UNIBIOS has a cheat menu of its own. */
         val neoModes = listOf(

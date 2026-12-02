@@ -66,6 +66,8 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         rom = File(path)
         store.createFolders()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        // keeps the CPU from slowing down when the phone warms up (where the phone supports it)
+        if (android.os.Build.VERSION.SDK_INT >= 24) try { window.setSustainedPerformanceMode(true) } catch (e: Exception) { }
         requestedOrientation = store.requestedOrientation()
         Skins.current = Skins.all.getOrNull(store.uiSkin)
 
@@ -446,12 +448,16 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
             store.padSkin = PadSkin.values()[(store.padSkin.ordinal + 1) % PadSkin.values().size]
             controls.invalidate()
             toast("Skin tombol: ${store.padSkin.title}")
-        }, button("Artwork") { menu.visibility = View.GONE; artworkMenu(); updatePause() })
-        pair(button("Pengaturan game") { gameSettings() }, button("Reset") {
+        }, button("Label A/1") {
+            store.buttonLetters = !store.buttonLetters
+            controls.invalidate()
+        })
+        pair(button("Artwork") { menu.visibility = View.GONE; artworkMenu(); updatePause() },
+            button("Pengaturan game") { gameSettings() })
+        pair(button("Reset") {
             emulation?.post { Native.reset() }
             closeMenu()
-        })
-        list.addView(button("Keluar") { finish() }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) })
+        }, button("Keluar") { finish() })
         return ScrollView(this).apply {
             setBackgroundColor(Color.argb(235, 14, 17, 30))
             isClickable = true

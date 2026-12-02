@@ -15,6 +15,8 @@ object Native {
     external fun frameSize(): IntArray
     external fun framePixels(): ShortArray
     external fun coreLog(): String
+    /** Keeps the calling thread on the fastest cores; returns how many, 0 when nothing changed. */
+    external fun preferFastCores(): Int
     /** key, description, values separated by |, current value; repeated for each option */
     external fun options(): Array<String>
 

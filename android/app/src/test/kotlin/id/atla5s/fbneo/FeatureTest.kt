@@ -134,3 +134,20 @@ class MameLayoutTest {
         assertEquals(true, refused)
     }
 }
+
+class ProfileTest {
+    @Test fun frameskipModes() {
+        assertEquals("disabled", Store.frameskipOptions(0)["fbneo-frameskip-type"])
+        assertEquals("Auto", Store.frameskipOptions(Store.AUTO_FRAMESKIP)["fbneo-frameskip-type"])
+        assertEquals("Fixed", Store.frameskipOptions(2)["fbneo-frameskip-type"])
+        assertEquals("2", Store.frameskipOptions(2)["fbneo-fixed-frameskip"])
+        assertEquals("0", Store.frameskipOptions(Store.AUTO_FRAMESKIP)["fbneo-fixed-frameskip"])
+    }
+
+    @Test fun profilesGetLighterStepByStep() {
+        val cpu = Store.profiles.map { it.cpu.removeSuffix("%").toInt() }
+        assertEquals(cpu.sortedDescending(), cpu)
+        assertEquals("Seimbang", Store.profiles[1].name)
+        assertEquals(false, Store.profiles.last().rewind)
+    }
+}

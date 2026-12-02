@@ -2,7 +2,11 @@
 #include <android/native_window_jni.h>
 #include <jni.h>
 
+#include <sched.h>
+#include <unistd.h>
+
 #include <algorithm>
+#include <cstdio>
 #include <cstring>
 #include <mutex>
 
@@ -63,6 +67,32 @@ JNI(jstring, load)(JNIEnv* env, jobject, jstring corePath, jstring rom, jstring 
                    text(env, saveDir), options, error))
         return nullptr;
     return env->NewStringUTF(error.c_str());
+}
+
+// On phones with fast and slow cores, keeps the emulation thread on the fast ones.
+// Returns how many cores it may use now (0 = left alone).
+JNI(jint, preferFastCores)(JNIEnv*, jobject) {
+    long freq[64];
+    const long cores = std::min<long>(sysconf(_SC_NPROCESSORS_CONF), 64);
+    long best = 0;
+    for (long i = 0; i < cores; ++i) {
+        freq[i] = 0;
+        char path[96];
+        snprintf(path, sizeof path, "/sys/devices/system/cpu/cpu%ld/cpufreq/cpuinfo_max_freq", i);
+        if (FILE* f = fopen(path, "r")) {
+            if (fscanf(f, "%ld", &freq[i]) != 1) freq[i] = 0;
+            fclose(f);
+        }
+        best = std::max(best, freq[i]);
+    }
+    if (best <= 0) return 0;
+    cpu_set_t set;
+    CPU_ZERO(&set);
+    int used = 0;
+    for (long i = 0; i < cores; ++i)
+        if (freq[i] >= best * 9 / 10) { CPU_SET(i, &set); ++used; }
+    if (used == 0 || used == cores) return 0;  // all alike: nothing to gain
+    return sched_setaffinity(0, sizeof set, &set) == 0 ? used : 0;
 }
 
 JNI(void, unload)(JNIEnv*, jobject) { host::unload(); }

@@ -148,7 +148,9 @@ class TouchControls(
             ControlLayout.START -> "START"
             ControlLayout.MENU -> "≡"
             ControlLayout.REWIND -> "⏪"
-            else -> control.id.substring(1)
+            else -> control.id.substring(1).let { n ->
+                if (store.buttonLetters) ('A' + (n.toIntOrNull() ?: 1) - 1).toString() else n
+            }
         }
         paint.style = Paint.Style.FILL
         paint.color = tint(Color.WHITE, 255)
