@@ -8,7 +8,7 @@ import kotlin.math.roundToInt
 class EmuThread(
     private val corePath: String, private val romPath: String, private val systemDir: String,
     private val saveDir: String, private val options: Map<String, String>, private val rewind: Boolean,
-    private val smoothSound: Boolean, private val bufferFrames: Int,
+    private val smoothSound: Boolean, private val bufferFrames: Int, private val frameDelayMillis: Int,
     private val onStarted: () -> Unit, private val onAspect: (Float) -> Unit,
     private val onError: (String, String) -> Unit,
 ) : Thread("fbneo-emulation") {
@@ -55,6 +55,7 @@ class EmuThread(
         var aspect = 0f
         var next = System.nanoTime()
         var playing = false
+        var emulateMillis = frameMillis  // smoothed time to emulate a frame; starts cautious
         try {
             while (!quit) {
                 runTasks()
@@ -72,8 +73,14 @@ class EmuThread(
                 // fast forward: several frames, but only the last one is drawn and heard
                 val steps = speed
                 var count = 0
+                // frame delay: wait before reading the buttons, within the time that is left over
+                if (steps == 1 && frameDelayMillis > 0) {
+                    val wait = Store.safeDelay(frameDelayMillis, frameMillis, emulateMillis)
+                    if (wait >= 1.0) sleep(wait.toLong())
+                }
                 val began = System.nanoTime()
                 for (step in 1..steps) count = Native.runFrame(audio, step == steps)
+                if (steps == 1) emulateMillis = emulateMillis * 0.9 + (System.nanoTime() - began) / 1e6 * 0.1
                 if (steps == 1) stretch.measure((System.nanoTime() - began) / 1e6, frameMillis)
                 frames += steps
                 val current = Native.aspectRatio()

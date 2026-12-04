@@ -146,6 +146,10 @@ class ProfileTest {
         assertEquals("50", Store.frameskipOptions(7)["fbneo-skip-percent"])
         assertEquals("0", Store.frameskipOptions(2)["fbneo-skip-percent"])
         assertEquals("66%", Store.frameskipName(Store.MAX_FRAMESKIP))
+        // frame delay never eats the time the core needs
+        assertEquals(8.0, Store.safeDelay(8, 16.7, 3.0), 0.01)
+        assertEquals(0.0, Store.safeDelay(8, 16.7, 15.0), 0.01)
+        assertEquals(0.0, Store.safeDelay(8, 16.7, 40.0), 0.01)
     }
 
     @Test fun profilesGetLighterStepByStep() {

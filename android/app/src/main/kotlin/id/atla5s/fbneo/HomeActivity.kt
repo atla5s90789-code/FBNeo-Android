@@ -626,6 +626,7 @@ class HomeActivity : Activity(), SurfaceHolder.Callback, PreviewPlayer.Listener 
             "Profil performa: ${Store.profiles[store.performance].name}",
             "Suara halus saat game lambat: " + onOff(store.smoothSound),
             "Penyangga suara: ${Store.soundBuffers[store.soundBuffer].first}",
+            "Delay frame (kurangi lag tombol): " + Store.frameDelays[store.frameDelay].let { if (it == 0) "mati" else "$it ms" },
         )
         dialog()
             .setTitle("Pengaturan")
@@ -665,6 +666,7 @@ class HomeActivity : Activity(), SurfaceHolder.Callback, PreviewPlayer.Listener 
                     }
                     17 -> store.smoothSound = !store.smoothSound
                     18 -> store.soundBuffer = (store.soundBuffer + 1) % Store.soundBuffers.size
+                    19 -> store.frameDelay = (store.frameDelay + 1) % Store.frameDelays.size
                 }
                 applyLook()
                 showSettings()

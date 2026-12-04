@@ -49,3 +49,9 @@ FBNeo is free for non-commercial use only; do not sell this app or add ads. ROMs
 
 Tombol Frameskip sekarang punya: mati, 1–3 (tetap), otomatis, dan **20% / 33% / 50% / 66%** (persen frame yang
 dilewati, tersebar merata seperti "percent of FPS" di PPSSPP). Pilih persen kecil dulu, naikkan kalau masih berat.
+
+## Delay frame
+
+Di Pengaturan ada **Delay frame** (0–10 ms): emulator menunggu sebentar sebelum membaca tombol tiap frame, jadi
+tombol terbaca lebih baru dan lag terasa berkurang. Delay otomatis dipotong kalau game sudah berat, supaya tidak
+bikin game makin lambat.

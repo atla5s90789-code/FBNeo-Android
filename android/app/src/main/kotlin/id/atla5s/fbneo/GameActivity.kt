@@ -108,7 +108,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         emulation = EmuThread(
             File(applicationInfo.nativeLibraryDir, "lib$name.so").path, rom.path,
             store.system.path, store.saves.path, store.coreOptions() + store.gameOptions(rom), store.rewind,
-            store.smoothSound, Store.soundBuffers[store.soundBuffer].second,
+            store.smoothSound, Store.soundBuffers[store.soundBuffer].second, Store.frameDelays[store.frameDelay],
             onStarted = { runOnUiThread { gameStarted() } },
             onAspect = { value -> runOnUiThread { aspect = value; fitScreen() } },
             onError = { message, log -> runOnUiThread { fail(message, log) } },

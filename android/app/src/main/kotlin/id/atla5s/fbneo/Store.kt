@@ -70,6 +70,11 @@ class Store(private val context: Context) {
         get() = prefs.getBoolean("smoothSound", true)
         set(value) = prefs.edit().putBoolean("smoothSound", value).apply()
 
+    /** Index into [frameDelays]. */
+    var frameDelay: Int
+        get() = prefs.getInt("frameDelay", 0).coerceIn(0, frameDelays.lastIndex)
+        set(value) = prefs.edit().putInt("frameDelay", value).apply()
+
     /** Index into [soundBuffers]. */
     var soundBuffer: Int
         get() = prefs.getInt("soundBuffer", 1).coerceIn(0, soundBuffers.lastIndex)
@@ -219,6 +224,13 @@ class Store(private val context: Context) {
         )
 
         /** Name and size in video frames: a bigger buffer crackles less but sound lags a little behind. */
+        /** Milliseconds to wait before each frame so button presses are read as late as possible. */
+        val frameDelays = listOf(0, 2, 4, 6, 8, 10)
+
+        /** Never wait so long that emulating the frame would no longer fit in the time it lasts. */
+        fun safeDelay(wanted: Int, frameMillis: Double, emulateMillis: Double): Double =
+            minOf(wanted.toDouble(), maxOf(0.0, frameMillis - emulateMillis * 1.4 - 1.0))
+
         val soundBuffers = listOf("kecil" to 4, "sedang" to 10, "besar" to 20)
 
         val cpuSpeeds = listOf("100%", "90%", "80%", "70%", "60%", "50%")  // game menu steps
