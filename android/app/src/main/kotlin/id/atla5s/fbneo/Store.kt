@@ -21,7 +21,7 @@ class Store(private val context: Context) {
         set(value) = prefs.edit().putString("romDir", value.path).apply()
 
     var frameskip: Int
-        get() = prefs.getInt("frameskip", AUTO_FRAMESKIP).coerceIn(0, AUTO_FRAMESKIP)
+        get() = prefs.getInt("frameskip", AUTO_FRAMESKIP).coerceIn(0, MAX_FRAMESKIP)
         set(value) = prefs.edit().putInt("frameskip", value).apply()
 
     var lightMode: Boolean
@@ -180,12 +180,28 @@ class Store(private val context: Context) {
         /** frameskip 0..3 is fixed (skip N of N+1 frames); this value skips only when the game runs late. */
         const val AUTO_FRAMESKIP = 4
 
-        fun frameskipName(value: Int) = when (value) { 0 -> "mati"; AUTO_FRAMESKIP -> "otomatis"; else -> "$value" }
+        /** 5..8 skip a fixed share of the frames, spread evenly (PPSSPP's "percent of FPS"). */
+        const val MAX_FRAMESKIP = 8
+        val skipPercents = listOf(20, 33, 50, 66)
+
+        fun skipPercent(value: Int) = if (value > AUTO_FRAMESKIP) skipPercents[value - AUTO_FRAMESKIP - 1] else 0
+
+        fun frameskipName(value: Int) = when {
+            value == 0 -> "mati"
+            value == AUTO_FRAMESKIP -> "otomatis"
+            value > AUTO_FRAMESKIP -> "${skipPercent(value)}%"
+            else -> "$value"
+        }
 
         /** Core options for one frameskip setting. */
         fun frameskipOptions(value: Int): Map<String, String> = linkedMapOf(
-            "fbneo-frameskip-type" to when (value) { 0 -> "disabled"; AUTO_FRAMESKIP -> "Auto"; else -> "Fixed" },
-            "fbneo-fixed-frameskip" to (if (value in 1..3) value else 0).toString())
+            "fbneo-frameskip-type" to when {
+                value == 0 -> "disabled"
+                value >= AUTO_FRAMESKIP -> "Auto"  // percent modes drive the same switch from the app
+                else -> "Fixed"
+            },
+            "fbneo-fixed-frameskip" to (if (value in 1..3) value else 0).toString(),
+            "fbneo-skip-percent" to skipPercent(value).toString())
 
         class Profile(val name: String, val about: String, val frameskip: Int, val lightInterpolation: Boolean,
                       val rewind: Boolean, val cpu: String, val sampleRate: String, val fmInterpolation: String?)

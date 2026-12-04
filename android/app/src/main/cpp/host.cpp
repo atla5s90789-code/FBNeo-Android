@@ -1,6 +1,7 @@
 #include "host.h"
 
 #include <chrono>
+#include <cstdlib>
 #include <dlfcn.h>
 
 #include <algorithm>
@@ -47,6 +48,7 @@ struct Core {
 
 std::string systemDirectory, saveDirectory, message;
 retro_audio_buffer_status_callback_t statusCallback = nullptr;
+double skipDebt = 0;     // for the even pattern of the percent frameskip
 double busyMicros = 0;  // smoothed time one frame takes to emulate
 bool stateTooBig = false;
 std::map<std::string, std::string> overrides;  // chosen by the app
@@ -422,7 +424,19 @@ void runFrame() {
     if (statusCallback) {
         // "late" when emulating a frame takes most of the time a frame lasts
         const double budget = 1e6 / (avInfo.timing.fps > 1 ? avInfo.timing.fps : 60.0);
-        statusCallback(true, 50, busyMicros > budget * 0.8);
+        // "skip-percent": skip that share of frames, spread evenly (like PPSSPP's percent of FPS);
+        // otherwise skip only when the game runs late
+        const auto chosen = overrides.find("fbneo-skip-percent");
+        const int percent = chosen == overrides.end() ? 0 : atoi(chosen->second.c_str());
+        bool late = busyMicros > budget * 0.8;
+        if (percent > 0) {
+            skipDebt += percent > 90 ? 90 : percent;
+            late = skipDebt >= 100;
+            if (late) skipDebt -= 100;
+        } else {
+            skipDebt = 0;
+        }
+        statusCallback(true, 50, late);
     }
     const auto began = std::chrono::steady_clock::now();
     core.retro_run();

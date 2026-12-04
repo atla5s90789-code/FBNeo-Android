@@ -644,7 +644,7 @@ class HomeActivity : Activity(), SurfaceHolder.Callback, PreviewPlayer.Listener 
                         store.previewBlocked = emptySet()  // gives blocked games another chance
                     }
                     6 -> store.previewSound = !store.previewSound
-                    7 -> store.frameskip = (store.frameskip + 1) % (Store.AUTO_FRAMESKIP + 1)
+                    7 -> store.frameskip = (store.frameskip + 1) % (Store.MAX_FRAMESKIP + 1)
                     8 -> store.lightMode = !store.lightMode
                     9 -> store.stretch = !store.stretch
                     10 -> store.buttonOpacity = if (store.buttonOpacity >= 100) 20 else store.buttonOpacity + 20

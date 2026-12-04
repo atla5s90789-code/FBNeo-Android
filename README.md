@@ -44,3 +44,8 @@ Cheats are in `RetroArch/cheats/FBNeo - Arcade Games` (**Quick Menu > Cheats > L
 
 Built by the **Fbneo app** workflow. Frontend tests run on a PC with `android/hosttest/run.sh`.
 FBNeo is free for non-commercial use only; do not sell this app or add ads. ROMs are not included.
+
+## Frameskip bertahap
+
+Tombol Frameskip sekarang punya: mati, 1–3 (tetap), otomatis, dan **20% / 33% / 50% / 66%** (persen frame yang
+dilewati, tersebar merata seperti "percent of FPS" di PPSSPP). Pilih persen kecil dulu, naikkan kalau masih berat.

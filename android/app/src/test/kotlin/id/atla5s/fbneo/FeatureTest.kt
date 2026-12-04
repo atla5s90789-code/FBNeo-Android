@@ -142,6 +142,10 @@ class ProfileTest {
         assertEquals("Fixed", Store.frameskipOptions(2)["fbneo-frameskip-type"])
         assertEquals("2", Store.frameskipOptions(2)["fbneo-fixed-frameskip"])
         assertEquals("0", Store.frameskipOptions(Store.AUTO_FRAMESKIP)["fbneo-fixed-frameskip"])
+        assertEquals("Auto", Store.frameskipOptions(7)["fbneo-frameskip-type"])
+        assertEquals("50", Store.frameskipOptions(7)["fbneo-skip-percent"])
+        assertEquals("0", Store.frameskipOptions(2)["fbneo-skip-percent"])
+        assertEquals("66%", Store.frameskipName(Store.MAX_FRAMESKIP))
     }
 
     @Test fun profilesGetLighterStepByStep() {

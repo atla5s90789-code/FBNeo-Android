@@ -430,7 +430,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
             fitScreen()
         })
         frameskipButton = button("") {
-            store.frameskip = (store.frameskip + 1) % (Store.AUTO_FRAMESKIP + 1)
+            store.frameskip = (store.frameskip + 1) % (Store.MAX_FRAMESKIP + 1)
             val options = Store.frameskipOptions(store.frameskip)
             emulation?.post { options.forEach { (k, v) -> Native.setOption(k, v) } }
             updateMenuTexts()
